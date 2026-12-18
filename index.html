@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Voxaria</title>
+<meta name="claude:search" content="Voxaria ist ein Voxel-Sandkastenspiel im Browser: eine endlose Klötzchenwelt mit Biomen, schwebenden Himmelsinseln, Höhlen und Leuchtkristallen. Man baut und baut ab, stellt Werkzeuge her, fliegt mit Raketenrucksack, Gleitschirm und Enterhaken und trifft Flauschlinge, Schattlinge und Himmelsrochen. Kreativ- und Überlebensmodus, Tag und Nacht, Wetter und Sprengkristalle. Ein Blockbauspiel im Stil von Minecraft.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:dark;--grass:#5cbf3f;--grass2:#3b8a2a;--sun:#ffd23f;--panel:rgba(18,28,22,.86);--ink:#f4f7ee;--dim:#b9c4b4;--stone:#8d939c;--stone2:#5d6269;--red:#e5484d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+.hide{display:none!important}
+button{font:inherit;color:inherit}
+.btn{display:block;width:100%;min-height:46px;margin:8px 0;padding:8px 16px;border:0;border-radius:6px;background:var(--grass);box-shadow:inset 0 -5px 0 var(--grass2),inset 0 2px 0 rgba(255,255,255,.35),0 3px 0 rgba(0,0,0,.45);font:20px 'Lilita One',Nunito,sans-serif;letter-spacing:.5px;cursor:pointer;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.btn small{display:block;font:700 12px Nunito,sans-serif;opacity:.85;letter-spacing:0;margin-top:1px}
+.btn:hover,.btn:focus-visible{filter:brightness(1.12);outline:none}
+.btn:focus-visible{box-shadow:inset 0 -5px 0 var(--grass2),0 0 0 3px var(--sun)}
+.btn:active{transform:translateY(2px);box-shadow:inset 0 -2px 0 var(--grass2)}
+.btn.gray{background:var(--stone);box-shadow:inset 0 -5px 0 var(--stone2),inset 0 2px 0 rgba(255,255,255,.3),0 3px 0 rgba(0,0,0,.45)}
+.btn.red{background:var(--red);box-shadow:inset 0 -5px 0 #9c2a2e,0 3px 0 rgba(0,0,0,.45)}
+.btn.small{display:inline-block;width:auto;min-height:38px;font-size:16px;margin:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>.btn{flex:1 1 140px}
+.panel{background:var(--panel);border:3px solid #0b120e;border-radius:10px;box-shadow:0 0 0 2px rgba(255,255,255,.08) inset,0 14px 40px rgba(0,0,0,.5);padding:20px}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.overlay.dark{background:rgba(5,10,8,.55)}
+h1,h2,h3{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;margin:0 0 12px;line-height:1.05}
+h2{font-size:32px}h3{font-size:20px;margin-top:6px}
+label{display:block;margin:10px 0 4px;color:var(--dim)}
+input[type=text],input[type=number]{width:100%;font:600 16px Nunito,sans-serif;padding:10px 12px;border-radius:6px;border:2px solid #0b120e;background:#26352b;color:var(--ink);outline:none}
+input[type=text]:focus{border-color:var(--sun)}
+input[type=range]{width:100%;accent-color:var(--grass);height:28px}
+/* Hauptmenü */
+#menu{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;background:linear-gradient(180deg,rgba(0,0,0,0) 40%,rgba(0,0,0,.45))}
+#title{font:clamp(54px,13vw,128px)/0.95 'Lilita One',Nunito,sans-serif;letter-spacing:2px;color:#fff;text-shadow:0 4px 0 #2d6e20,0 8px 0 #1d4a15,0 12px 0 #0f2a0b,0 18px 30px rgba(0,0,0,.6);margin:0 0 6px;text-align:center}
+#subtitle{font:800 clamp(14px,2.4vw,19px) Nunito,sans-serif;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.8);margin-bottom:22px;text-align:center}
+#menuBox{width:min(380px,100%)}
+#menuInfo{position:fixed;bottom:8px;left:0;right:0;text-align:center;font-size:13px;color:#e8eee4;text-shadow:0 1px 3px #000}
+.sub{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto}
+.modes{display:flex;gap:10px;margin:6px 0 4px}.modes button{flex:1;min-height:64px;padding:8px;border-radius:8px;border:3px solid #0b120e;background:#2b3b30;cursor:pointer;text-align:left}
+.modes button b{display:block;font:20px 'Lilita One',Nunito,sans-serif}.modes button span{font-size:13px;color:var(--dim)}
+.modes button.on{border-color:var(--sun);background:#3d5a32}
+.wl{list-style:none;padding:0;margin:0 0 10px}.wl li{display:flex;align-items:center;gap:8px;padding:10px;border-radius:8px;background:#26352b;margin-bottom:8px}.wl li div{flex:1}.wl small{color:var(--dim);display:block}
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 18px}.set .full{grid-column:1/-1}
+.chk{display:flex;align-items:center;gap:10px;margin:10px 0;color:var(--ink);cursor:pointer}.chk input{width:22px;height:22px;accent-color:var(--grass)}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:15px}.keys b{color:var(--sun);font-weight:800;white-space:nowrap}
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+#cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;mix-blend-mode:difference}
+#cross:before,#cross:after{content:'';position:absolute;background:#fff}#cross:before{left:10px;top:0;width:2px;height:22px}#cross:after{top:10px;left:0;height:2px;width:22px}
+#hotbar{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:3px;padding:4px;background:rgba(0,0,0,.45);border-radius:8px;pointer-events:auto}
+.slot{position:relative;width:52px;height:52px;border-radius:6px;background:rgba(40,46,42,.75) center/76% no-repeat;border:2px solid rgba(255,255,255,.18);image-rendering:pixelated}
+.slot.sel{border:3px solid var(--sun);box-shadow:0 0 0 2px #000,0 0 14px rgba(255,210,63,.6);transform:translateY(-3px)}
+.slot .n{position:absolute;right:3px;bottom:0;font:800 15px Nunito,sans-serif;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+.slot .dur{position:absolute;left:6px;right:6px;bottom:4px;height:4px;background:#000}.slot .dur i{display:block;height:100%}
+#stats{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:478px;max-width:96vw;display:flex;justify-content:space-between;align-items:flex-end}
+#hearts,#bubbles{display:flex;gap:1px;height:20px}#hearts i,#bubbles i{width:20px;height:20px;background:center/contain no-repeat;image-rendering:pixelated}
+#fuel{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);width:200px;height:10px;border-radius:5px;background:rgba(0,0,0,.5);border:2px solid #000;overflow:hidden}#fuel i{display:block;height:100%;background:linear-gradient(90deg,#ff7a1a,#ffd23f)}
+#itemName{position:absolute;left:0;right:0;bottom:122px;text-align:center;font:22px 'Lilita One',Nunito,sans-serif;text-shadow:0 2px 0 #000,0 0 6px #000;opacity:0;transition:opacity .4s}
+#msgs{position:absolute;left:10px;bottom:150px;max-width:min(560px,80vw);font-size:16px;text-shadow:0 1px 2px #000}
+#msgs div{background:rgba(0,0,0,.42);padding:3px 8px;border-radius:4px;margin-top:3px;transition:opacity 1s}
+#toast{position:absolute;top:16px;left:50%;transform:translateX(-50%);padding:10px 20px;border-radius:10px;background:rgba(18,28,22,.85);border:2px solid var(--sun);font:20px 'Lilita One',Nunito,sans-serif;opacity:0;transition:opacity .5s,transform .5s;white-space:nowrap}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(6px)}
+#debug{position:absolute;left:8px;top:8px;font:13px/1.35 ui-monospace,monospace;background:rgba(0,0,0,.5);padding:6px 8px;border-radius:4px;white-space:pre}
+#hint{position:absolute;top:50%;left:50%;transform:translate(-50%,40px);font-size:15px;text-shadow:0 1px 3px #000;opacity:.9;text-align:center}
+#modeTag{position:absolute;right:10px;top:10px;font:15px 'Lilita One',Nunito,sans-serif;background:rgba(0,0,0,.45);padding:4px 10px;border-radius:6px}
+/* Inventar */
+#inv .panel{display:flex;gap:18px;flex-wrap:wrap;max-height:calc(100vh - 24px);overflow:auto;width:min(1000px,100%)}
+.grid{display:grid;grid-template-columns:repeat(9,52px);gap:4px}
+.invcol{flex:0 0 auto}
+.invcol h3,#craftCol h3{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+#stationInfo,#invMode{font-family:Nunito,sans-serif;font-weight:700}
+#craftCol,#paletteCol{flex:1 1 300px;display:flex;flex-direction:column;min-height:300px}
+.grid .slot{pointer-events:auto;cursor:pointer}.grid .slot:hover{border-color:#fff;background-color:rgba(80,90,84,.85)}
+#cursorItem{position:fixed;width:48px;height:48px;pointer-events:none;z-index:60;background:center/76% no-repeat;image-rendering:pixelated}
+#cursorItem .n{position:absolute;right:2px;bottom:-2px;font:800 15px Nunito,sans-serif;text-shadow:1px 1px 0 #000,-1px -1px 0 #000}
+#tip{position:fixed;z-index:61;pointer-events:none;background:rgba(10,14,12,.95);border:2px solid #4d3c78;border-radius:6px;padding:4px 10px;font-size:15px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px;border-radius:6px;border:2px solid #0b120e;background:#2b3b30;cursor:pointer;font-size:14px}.tabs button.on{background:var(--grass);color:#fff}
+#palGrid{grid-template-columns:repeat(auto-fill,52px);overflow:auto;max-height:52vh;padding-right:4px;align-content:start}
+#recipes{overflow:auto;max-height:56vh;padding-right:4px}
+.rec{display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;background:#26352b;margin-bottom:6px;cursor:pointer;border:2px solid transparent}
+.rec:hover{border-color:var(--grass)}.rec.no{opacity:.5;cursor:default}.rec.no:hover{border-color:transparent}
+.rec .ic{width:40px;height:40px;background:center/80% no-repeat;image-rendering:pixelated;flex:none;position:relative;border-radius:6px;background-color:rgba(0,0,0,.25)}
+.rec .ic .n{position:absolute;right:0;bottom:-3px;font:800 13px Nunito,sans-serif;text-shadow:1px 1px 0 #000,-1px -1px 0 #000}
+.rec .nm{flex:1;font-size:15px}.rec .nm small{display:block;color:var(--dim);font-size:13px}
+.rec .ings{display:flex;gap:3px}.rec .ings .ic{width:30px;height:30px}.rec .ings .ic.miss .n{color:#ff6b6b}
+.trash{width:52px;height:52px;border-radius:6px;border:2px dashed rgba(255,120,120,.7);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;color:#ffb3b3;text-align:center;line-height:1.1}
+/* Chat */
+#chat{position:fixed;left:10px;right:10px;bottom:10px;z-index:30}#chat input{background:rgba(0,0,0,.7);border:2px solid var(--sun)}
+/* Tod */
+#death{background:rgba(120,0,0,.45)}#death h2{font-size:56px;text-align:center}
+/* Laden */
+#loading{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#7fb8e8;gap:10px;font:24px 'Lilita One',Nunito,sans-serif}
+#loading .bar{width:min(320px,80vw);height:14px;border-radius:7px;background:rgba(0,0,0,.25);overflow:hidden}#loading .bar i{display:block;height:100%;width:0;background:var(--grass);transition:width .2s}
+/* Touch */
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none}
+#touch .tb{position:absolute;width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.4);pointer-events:auto;display:flex;align-items:center;justify-content:center;font:800 14px Nunito,sans-serif;text-shadow:0 1px 2px #000}
+#joy{position:absolute;left:24px;bottom:90px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);pointer-events:auto}
+#joy i{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
+#tJump{right:24px;bottom:110px}#tSneak{right:96px;bottom:60px}#tMine{right:24px;bottom:190px}#tPlace{right:96px;bottom:150px}#tInv{right:24px;top:60px}#tMenu{left:24px;top:60px}#tFly{right:96px;top:60px}
+@media (max-width:640px){.slot{width:38px;height:38px}.grid{grid-template-columns:repeat(9,38px)}#stats{bottom:58px;width:358px}#hearts i,#bubbles i{width:16px;height:16px}#palGrid{grid-template-columns:repeat(auto-fill,38px)}}
+body.touch #modeTag{right:auto;left:50%;transform:translateX(-50%)}
+body.touch #msgs{bottom:auto;top:70px;left:50%;transform:translateX(-50%);max-width:min(460px,60vw);font-size:14px;text-align:center}
+@media (max-height:540px){
+  #title{font-size:clamp(34px,13vh,72px);text-shadow:0 3px 0 #2d6e20,0 6px 0 #1d4a15,0 9px 14px rgba(0,0,0,.6)}
+  #subtitle{margin-bottom:8px;font-size:13px}
+  #menuInfo{display:none}
+  .btn{min-height:36px;font-size:16px;margin:5px 0;padding:5px 12px}
+  .btn small{font-size:11px}
+  .panel{padding:12px}
+  .sub{max-height:calc(100vh - 12px)}
+  .overlay{padding:6px}
+  h2{font-size:24px;margin-bottom:6px}
+  label{margin:6px 0 2px}
+  input[type=text]{padding:6px 10px}
+  .modes button{min-height:48px}
+  .slot{width:38px;height:38px}.grid{grid-template-columns:repeat(9,38px)}#palGrid{grid-template-columns:repeat(auto-fill,38px);max-height:none}
+  #recipes{max-height:none}
+  #inv .panel{max-height:calc(100vh - 12px)}
+  #craftCol,#paletteCol{min-height:0}
+  .trash{width:38px;height:38px;font-size:10px}
+  #stats{bottom:54px;width:358px}#hearts i,#bubbles i{width:15px;height:15px}#hearts,#bubbles{height:15px}
+  #fuel{bottom:76px}
+  #itemName{bottom:92px;font-size:18px}
+  #msgs{bottom:110px;font-size:13px}
+  #toast{font-size:16px;padding:6px 14px;top:8px}
+  #touch .tb{width:50px;height:50px;font-size:12px}
+  #joy{left:16px;bottom:56px;width:110px;height:110px}#joy i{left:30px;top:30px;width:46px;height:46px}
+  #tInv{top:8px;right:16px}#tFly{top:8px;right:76px}#tMenu{top:8px;left:16px}
+  #tMine{right:16px;bottom:128px}#tPlace{right:76px;bottom:96px}#tJump{right:16px;bottom:62px}#tSneak{right:76px;bottom:24px}
+  body.touch #msgs{top:64px}
+  #death h2{font-size:40px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+
+<div id="loading"><div>VOXARIA</div><div class="bar"><i id="loadBar"></i></div><div id="loadTxt" style="font:600 15px Nunito,sans-serif">Welt wird erschaffen …</div></div>
+
+<div id="hud" class="hide">
+  <div id="cross"></div>
+  <div id="modeTag"></div>
+  <div id="debug" class="hide"></div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+  <div id="msgs"></div>
+  <div id="itemName"></div>
+  <div id="fuel" class="hide"><i></i></div>
+  <div id="stats"><div id="hearts"></div><div id="bubbles"></div></div>
+  <div id="hotbar"></div>
+</div>
+
+<div id="touch" class="hide">
+  <div id="joy"><i></i></div>
+  <div class="tb" id="tJump">Sprung</div><div class="tb" id="tSneak">Ducken</div>
+  <div class="tb" id="tMine">Abbau</div><div class="tb" id="tPlace">Setzen</div>
+  <div class="tb" id="tInv">Taschen</div><div class="tb" id="tMenu">Menü</div><div class="tb" id="tFly">Flug</div>
+</div>
+
+<div id="menu" class="hide">
+  <h1 id="title">VOXARIA</h1>
+  <div id="subtitle">Baue, grabe, fliege – eine Welt aus Blöcken</div>
+  <div id="menuBox" class="panel">
+    <button class="btn" id="bPlay">Spielen</button>
+    <button class="btn" id="bNew">Neue Welt</button>
+    <button class="btn gray" id="bWorlds">Meine Welten</button>
+    <div class="row"><button class="btn gray" id="bSettings">Einstellungen</button><button class="btn gray" id="bHelp">Steuerung</button></div>
+  </div>
+  <div id="menuInfo">Ein eigenes Voxel-Abenteuer · Welten werden in diesem Browser gespeichert</div>
+</div>
+
+<div id="newWorld" class="overlay dark hide"><div class="panel sub">
+  <h2>Neue Welt</h2>
+  <label for="nwName">Name der Welt</label><input type="text" id="nwName" maxlength="32" value="Meine Welt">
+  <label for="nwSeed">Startwert (leer = zufällig)</label><input type="text" id="nwSeed" maxlength="24" placeholder="z. B. Drachenberg">
+  <label>Spielmodus</label>
+  <div class="modes"><button id="nwSurv" class="on"><b>Überleben</b><span>Rohstoffe sammeln, Werkzeuge bauen, Schattlinge abwehren</span></button><button id="nwCrea"><b>Kreativ</b><span>Alle Blöcke, fliegen, unverwundbar</span></button></div>
+  <div class="row" style="margin-top:12px"><button class="btn gray" id="nwBack">Zurück</button><button class="btn" id="nwGo">Welt erschaffen</button></div>
+</div></div>
+
+<div id="worlds" class="overlay dark hide"><div class="panel sub">
+  <h2>Meine Welten</h2>
+  <ul class="wl" id="worldList"></ul>
+  <button class="btn gray" id="wBack">Zurück</button>
+</div></div>
+
+<div id="settings" class="overlay dark hide"><div class="panel sub">
+  <h2>Einstellungen</h2>
+  <div class="set">
+    <div><label for="sView">Sichtweite: <span id="sViewV"></span></label><input type="range" id="sView" min="3" max="14" step="1"></div>
+    <div><label for="sFov">Sichtfeld: <span id="sFovV"></span></label><input type="range" id="sFov" min="55" max="105" step="1"></div>
+    <div><label for="sSens">Maus-Empfindlichkeit: <span id="sSensV"></span></label><input type="range" id="sSens" min="0.2" max="3" step="0.05"></div>
+    <div><label for="sRes">Auflösung: <span id="sResV"></span></label><input type="range" id="sRes" min="0.4" max="1" step="0.05"></div>
+    <div><label for="sMusic">Musik: <span id="sMusicV"></span></label><input type="range" id="sMusic" min="0" max="1" step="0.05"></div>
+    <div><label for="sSfx">Geräusche: <span id="sSfxV"></span></label><input type="range" id="sSfx" min="0" max="1" step="0.05"></div>
+    <label class="chk"><input type="checkbox" id="sBloom"> Leuchteffekte</label>
+    <label class="chk"><input type="checkbox" id="sBob"> Kopfwippen</label>
+    <label class="chk"><input type="checkbox" id="sInv"> Maus Y umkehren</label>
+    <label class="chk"><input type="checkbox" id="sMobs"> Kreaturen</label>
+    <label class="chk"><input type="checkbox" id="sFps"> FPS anzeigen</label>
+    <label class="chk"><input type="checkbox" id="sKeep"> Inventar behalten beim Tod</label>
+  </div>
+  <button class="btn" id="setBack" style="margin-top:14px">Fertig</button>
+</div></div>
+
+<div id="help" class="overlay dark hide"><div class="panel sub">
+  <h2>Steuerung</h2>
+  <div class="keys">
+    <b>W A S D</b><span>Laufen (zweimal W oder Strg: Sprinten)</span>
+    <b>Leertaste</b><span>Springen · im Kreativmodus zweimal: Fliegen · mit Raketenrucksack in der Luft halten: Schub · mit Gleitschirm im Fall halten: Gleiten</span>
+    <b>Umschalt</b><span>Ducken / beim Fliegen sinken</span>
+    <b>Linke Maustaste</b><span>Abbauen / angreifen</span>
+    <b>Rechte Maustaste</b><span>Bauen / benutzen (Enterhaken, Plasmawerfer, Baustab, Essen, Sprengkristall zünden)</span>
+    <b>Mittlere Maustaste</b><span>Block aufnehmen (Kreativ)</span>
+    <b>1–9 / Mausrad</b><span>Gegenstand wählen</span>
+    <b>E</b><span>Inventar, Herstellen, Kreativ-Palette</span>
+    <b>Q</b><span>Gegenstand fallen lassen</span>
+    <b>T oder /</b><span>Befehle: /zeit tag, /wetter regen, /modus kreativ, /gib raketenrucksack, /tp x y z, /hilfe</span>
+    <b>F5</b><span>Ansicht von außen</span>
+    <b>F3</b><span>Infos</span><b>F1</b><span>Anzeige ausblenden</span>
+    <b>Esc</b><span>Pause</span>
+  </div>
+  <h3>Coole Sachen</h3>
+  <div class="keys">
+    <b>Sprungpolster</b><span>Katapultiert dich hoch in die Luft</span>
+    <b>Turboplatte</b><span>Schießt dich in Blickrichtung davon</span>
+    <b>Sprungtor</b><span>Teleportiert zum nächsten Sprungtor – ohne zweites in den Himmel</span>
+    <b>Sprengkristall</b><span>Rechtsklick zündet ihn – Kettenreaktionen inklusive</span>
+    <b>Turbobohrer</b><span>Gräbt 3×3 Blöcke auf einmal</span>
+  </div>
+  <button class="btn" id="helpBack" style="margin-top:14px">Zurück</button>
+</div></div>
+
+<div id="pause" class="overlay dark hide"><div class="panel" style="width:min(380px,100%)">
+  <h2 style="text-align:center">Pause</h2>
+  <button class="btn" id="pResume">Weiterspielen</button>
+  <div class="row"><button class="btn gray" id="pSettings">Einstellungen</button><button class="btn gray" id="pHelp">Steuerung</button></div>
+  <button class="btn gray" id="pMenu">Speichern &amp; Hauptmenü</button>
+  <div id="pInfo" style="font-size:13px;color:var(--dim);text-align:center"></div>
+</div></div>
+
+<div id="inv" class="overlay dark hide"><div class="panel">
+  <div class="invcol">
+    <div id="chestBox" class="hide"><h3>Schatztruhe</h3><div class="grid" id="chestGrid"></div></div>
+    <h3><span>Inventar</span><span id="invMode" style="font-size:14px;color:var(--dim)"></span></h3>
+    <div class="grid" id="invGrid"></div>
+    <h3 style="margin-top:10px">Schnellleiste</h3>
+    <div class="grid" id="hotGrid"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><div class="trash" id="trash">Weg&shy;werfen</div><span id="invHint" style="font-size:13px;color:var(--dim);max-width:300px;line-height:1.3">Umschalt+Klick: schnell verschieben · Rechtsklick: halbieren</span></div>
+  </div>
+  <div id="craftCol"><h3><span>Herstellen</span><span id="stationInfo" style="font-size:14px;color:var(--dim)"></span></h3>
+    <div class="tabs" id="craftTabs"><button data-f="all" class="on">Alle</button><button data-f="can">Machbar</button></div>
+    <div id="recipes"></div></div>
+  <div id="paletteCol" class="hide"><h3>Kreativ-Palette</h3>
+    <input type="text" id="palSearch" placeholder="Suchen …" style="margin-bottom:8px">
+    <div class="tabs" id="palTabs"></div>
+    <div class="grid" id="palGrid"></div></div>
+</div></div>
+
+<div id="chat" class="hide"><input type="text" id="chatIn" maxlength="120" placeholder="Befehl eingeben, z. B. /zeit nacht · /hilfe"></div>
+
+<div id="death" class="overlay hide"><div style="text-align:center;width:min(380px,100%)">
+  <h2>Hoppla!</h2><p id="deathMsg" style="font-size:18px"></p>
+  <button class="btn" id="dRespawn">Wiederbeleben</button><button class="btn gray" id="dMenu">Hauptmenü</button>
+</div></div>
+
+<div id="cursorItem" class="hide"><span class="n"></span></div>
+<div id="tip" class="hide"></div>
+
+<script src="js/shared.js"></script>
+<script src="js/gen.js"></script>
+<script src="js/mesh.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/items.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/player.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

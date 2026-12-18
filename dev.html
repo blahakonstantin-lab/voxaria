@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>dev</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}#info{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;background:#0008;padding:4px}</style>
+</head><body><canvas id="c"></canvas><div id="info"></div>
+<script src="js/shared.js"></script><script src="js/gen.js"></script><script src="js/mesh.js"></script><script src="js/textures.js"></script>
+<script src="js/world.js"></script><script src="js/render.js"></script>
+<script>
+{
+  const q = new URLSearchParams(location.search);
+  const canvas = document.getElementById('c');
+  const dpr = 1;
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  const R = new Renderer(canvas);
+  const T = VoxTextures(S);
+  R.setTextures(T);
+  const seed = +(q.get('seed') || 12345);
+  const world = new World(seed);
+  world.renderer = R;
+  world.loadR = +(q.get('r') || 6) + 1; world.viewR = +(q.get('r') || 6);
+  const sp = world.gen.findSpawn();
+  const cam = { x: sp.x + (+q.get('dx') || 0), y: sp.y + (+q.get('dy') || 12), z: sp.z + (+q.get('dz') || 0), yaw: +(q.get('yaw') || 0.6), pitch: +(q.get('pitch') || -0.25), fov: 75 };
+  world.setCenter(cam.x, cam.z);
+  let tod = +(q.get('t') || 0.32);
+  window.__state = { ready: false, frames: 0 }; window.__w = world; window.__cam = cam;
+  function env(t) {
+    const a = (t - 0.25) * Math.PI * 2;
+    let sd = [Math.cos(a), Math.sin(a), 0.3]; const l = Math.hypot(...sd); sd = sd.map(v => v / l);
+    const sm = (e0, e1, x) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+    const day = sm(-0.12, 0.25, sd[1]);
+    const night = 1 - sm(-0.25, 0.05, sd[1]);
+    const sunset = Math.max(0, 1 - Math.abs(sd[1]) * 3.2);
+    const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    let zen = mix([0.01, 0.015, 0.045], [0.22, 0.46, 0.92], day);
+    let hor = mix([0.03, 0.05, 0.11], [0.62, 0.79, 0.98], day);
+    hor = mix(hor, [0.98, 0.55, 0.32], sunset * 0.55);
+    zen = mix(zen, [0.32, 0.32, 0.6], sunset * 0.35);
+    const skyLightCol = mix(mix([0.5, 0.58, 0.95], [1, 0.98, 0.95], day), [1, 0.78, 0.62], sunset * 0.5);
+    return { sunDir: sd, day, night, zenith: zen, horizon: hor, fogCol: hor, skyLightCol, dayLight: 0.12 + 0.88 * day, aurora: night * 0.9 };
+  }
+  let t0 = performance.now(), last = t0;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    world.time += dt;
+    world.update(now, 12);
+    const e = env(tod);
+    const far = world.viewR * 16;
+    R.render(Object.assign(e, { cam, world, far, time: (now - t0) / 1000, rain: 0, flash: 0, minLight: 0.025, fogStart: far * 0.55, fogEnd: far * 0.98, clouds: true, under: false }));
+    window.__state.frames++;
+    let lit = 0, meshed = 0; for (const c of world.chunks.values()) { if (c.state === 3) lit++; for (const m of c.mesh) if (m) meshed++; }
+    window.__state.lit = lit; window.__state.meshed = meshed; window.__state.stats = world.stats; window.__state.sync = world.jobs.sync; window.__state.tris = R.stats.tris;
+    document.getElementById('info').textContent = `lit ${lit} sec ${meshed} tris ${R.stats.tris|0} sync ${world.jobs.sync} light ${world.stats.light.toFixed(0)}ms`;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+</script></body></html>
