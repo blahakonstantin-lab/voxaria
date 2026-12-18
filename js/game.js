@@ -16,7 +16,12 @@ let GAME_TEX = null;
 class Game {
   constructor() {
     this.canvas = $('c');
-    this.settings = Object.assign({ view: 7, fov: 75, sens: 1, res: 1, music: 0.45, sfx: 0.9, bloom: true, bob: true, invY: false, mobs: true, fps: false, keepInv: true }, this.loadJSON('voxaria.settings') || {});
+    this.touch = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && matchMedia('(pointer: coarse)').matches;
+    this.settings = Object.assign({ view: 7, fov: 75, sens: 1, res: 1, music: 0.45, sfx: 0.9, bloom: true, bob: true, invY: false, mobs: true, fps: false, keepInv: true, shaders: !this.touch, shaderQ: 1, dev: false, pname: '', pcolor: (Math.random() * 8) | 0 }, this.loadJSON('voxaria.settings') || {});
+    // Entwicklermodus (Code im Hauptmenü)
+    this.dev = !!this.settings.dev;
+    this.devOpts = { ghost: false, god: false, insta: false, xray: false, jump: false, freeze: false, speed: 1 };
+    this.net = null;
     this.audio = new VoxAudio();
     this.audio.vol.music = this.settings.music; this.audio.vol.sfx = this.settings.sfx;
     this.time = 0; this.state = 'boot'; this.mode = 'survival'; this.sel = 0;
@@ -32,7 +37,6 @@ class Game {
     this.chests = new Map(); this.portals = [];
     this.fpsAcc = 0; this.fpsN = 0; this.fps = 60;
     this.delayed = [];
-    this.touch = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && matchMedia('(pointer: coarse)').matches;
     document.body.classList.toggle('touch', this.touch);
     if (this.touch) $('invHint').textContent = 'Antippen: aufnehmen und ablegen';
   }
@@ -82,7 +86,13 @@ class Game {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.max(1, Math.round(innerWidth * dpr));
     this.canvas.height = Math.max(1, Math.round(innerHeight * dpr));
-    if (this.r) { this.r.scale = s.res * Math.min(1, 1.5 / dpr); this.r.bloom = s.bloom; }
+    if (this.r) {
+      this.r.scale = s.res * Math.min(1, 1.5 / dpr); this.r.bloom = s.bloom;
+      const fx = this.r.fx;
+      if (!!s.shaders !== !!fx || (fx && fx.q !== s.shaderQ)) {
+        if (!this.r.setFX(!!s.shaders, s.shaderQ) && s.shaders) { s.shaders = false; if (this.ui) this.ui.msg('Shader laufen auf diesem Gerät leider nicht – einfache Grafik bleibt an.'); }
+      }
+    }
     if (this.world) { this.world.viewR = s.view; this.world.loadR = s.view + 1; }
     $('debug').classList.toggle('hide', !(this.debug || s.fps));
   }
@@ -169,6 +179,7 @@ class Game {
     this.ui.showMenu(false);
     this.ui.showHUD(false);
     this.ui.setLoading(0, 'Welt „' + meta.name + '“ wird erschaffen …');
+    this.updateModeTag();
     w.setCenter(p.x, p.z);
     this.ui.dirty = true;
     this.save();
@@ -192,6 +203,7 @@ class Game {
   }
   save() {
     if (!this.wid || !this.world || this.state === 'loading') return;
+    if (this.net && (this.net.isClient || this.net.role === 'joining') || (this.meta && this.meta.net)) return;
     try {
       const d = this.saveData();
       const ok = STORE.set('voxaria.world.' + this.wid, JSON.stringify(d));
@@ -204,6 +216,9 @@ class Game {
   }
   toMenu() {
     this.save();
+    this.audio.stopLoops();
+    if (this.net) { this.net.leave(); this.net = null; }
+    this.updateModeTag();
     this.ui.closeInventory();
     for (const id of ['pause', 'death']) $(id).classList.add('hide');
     this.ui.closeAllSubs();
@@ -278,7 +293,9 @@ class Game {
   onKey(e, down) {
     const k = e.code;
     if (this.ui.chatOpen) return;
-    if (down && (k === 'F1' || k === 'F3' || k === 'F5' || k === 'Tab' || k === 'Space' || k.startsWith('Arrow'))) e.preventDefault();
+    if (down && (k === 'F1' || k === 'F3' || k === 'F4' || k === 'F5' || k === 'F9' || k === 'Tab' || k === 'Space' || k.startsWith('Arrow'))) e.preventDefault();
+    if (down && !e.repeat && k === 'F9' && this.dev && (this.state === 'play' || this.state === 'pause')) { if (this.state === 'play') this.pause(); this.ui.openDev(); return; }
+    if (down && !e.repeat && k === 'F4' && this.state !== 'boot') { this.settings.shaders = !this.settings.shaders; this.applySettings(); this.saveSettings(); this.ui.msg('Shader: ' + (this.r.fx ? 'an (' + FX_QUALITY[this.r.fx.q].name + ')' : 'aus')); return; }
     if (this.state === 'menu' || this.state === 'menuload') { if (down && k === 'Escape' && this.ui.anySub()) this.ui.closeSub(); return; }
     if (down && !e.repeat) {
       if (k === 'Escape') {
@@ -357,17 +374,21 @@ class Game {
     hold('tInv', () => { if (this.state === 'play') this.openInv(); else if (this.state === 'inv') this.closeInv(); });
     hold('tMenu', () => { if (this.state === 'play') this.pause(); });
     hold('tFly', () => { if (this.mode === 'creative') { this.player.flying = !this.player.flying; this.player.vy = 0; } });
+    hold('tView', () => { this.view3 = !this.view3; });
+    hold('tChat', () => { if (this.state === 'play') { this.state = 'chat'; this.ui.openChat(''); } });
   }
   select(i) { this.sel = i; this.ui.dirty = true; this.ui.showItemName(); this.audio.play('select', null, 0.4); this.mine = null; }
   readInput() {
-    const k = this.keys, inp = this.inp;
+    const k = this.keys, inp = this.inp, pad = this.padIn || {};
     inp.fwd = k.KeyW || k.ArrowUp ? 1 : 0; inp.back = k.KeyS || k.ArrowDown ? 1 : 0;
     inp.left = k.KeyA ? 1 : 0; inp.right = k.KeyD ? 1 : 0;
-    const jump = !!(k.Space || this.touchJump);
+    if (pad.moving) { inp.joyX = pad.mx; inp.joyY = pad.my; this._padMoved = true; }
+    else if (this._padMoved) { inp.joyX = inp.joyY = 0; this._padMoved = false; }
+    const jump = !!(k.Space || this.touchJump || pad.jump);
     inp.jumpPressed = (jump && !this._jumpWas) || !!inp.jumpPressedT; inp.jumpPressedT = false;
     this._jumpWas = jump; inp.jump = jump;
-    inp.sneak = !!(k.ShiftLeft || k.ShiftRight || this.touchSneak);
-    inp.sprint = !!(k.ControlLeft || k.ControlRight || inp.sprintTap || this.touchSprint);
+    inp.sneak = !!(k.ShiftLeft || k.ShiftRight || this.touchSneak || pad.sneak);
+    inp.sprint = !!(k.ControlLeft || k.ControlRight || inp.sprintTap || this.touchSprint || pad.sprint);
     // Pfeiltasten drehen
     if (k.ArrowLeft) this.player.yaw += 2.2 * this.dt;
     if (k.ArrowRight) this.player.yaw -= 2.2 * this.dt;
@@ -376,8 +397,53 @@ class Game {
     return inp;
   }
 
+  // ---------- Controller (Standard-Belegung, gleich für alle) ----------
+  pollPad(dt) {
+    let gp = null;
+    try { const pads = navigator.getGamepads ? navigator.getGamepads() : []; for (const p of pads) if (p && p.connected && p.mapping === 'standard') { gp = p; break; } if (!gp) for (const p of pads) if (p && p.connected) { gp = p; break; } } catch (e) { gp = null; }
+    if (!gp) { if (this.padIn) { this.padIn = null; this.mouseL = this.mouseR = false; } return; }
+    const prev = this.padPrev || [], now = gp.buttons.map(b => !!(b && (b.pressed || b.value > 0.5)));
+    this.padPrev = now;
+    const hit = i => now[i] && !prev[i];
+    const dz = v => { v = v || 0; const a = Math.abs(v); return a < 0.16 ? 0 : Math.sign(v) * ((a - 0.16) / 0.84); };
+    const pad = this.padIn || (this.padIn = {});
+    if (!this.padSeen) { this.padSeen = true; this.ui.msg('Controller erkannt: ' + (gp.id || '').replace(/\(.*\)/, '').trim().slice(0, 40) + ' – Belegung unter „Steuerung“.'); }
+    const st = this.state;
+    if (hit(9)) { // Start
+      if (st === 'play') { this.pause(); return; }
+      if (st === 'pause' && !this.ui.anySub()) { this.resume(false); return; }
+      if (st === 'inv') { this.closeInv(true); return; }
+      if (st === 'dead') { this.respawn(true); return; }
+      if (st === 'menu') { this.audio.init(); this.quickPlay(); return; }
+    }
+    if (st === 'pause' && (hit(0) || hit(1)) && !this.ui.anySub()) { this.resume(false); return; }
+    if (st === 'inv' && (hit(1) || hit(2))) { this.closeInv(true); return; }
+    if (st === 'dead' && hit(0)) { this.respawn(true); return; }
+    if (st !== 'play') { pad.moving = false; pad.jump = pad.sneak = pad.sprint = false; return; }
+    // Bewegen und Umschauen
+    const mx = dz(gp.axes[0]), my = dz(gp.axes[1]);
+    pad.mx = mx; pad.my = -my; pad.moving = !!(mx || my);
+    const lx = dz(gp.axes[2]), ly = dz(gp.axes[3]);
+    if (lx || ly) this.look(Math.sign(lx) * lx * lx * 1100 * dt, Math.sign(ly) * ly * ly * 800 * dt);
+    pad.jump = now[0]; pad.sneak = now[1];
+    if (hit(10)) pad.sprintOn = true;
+    if (!pad.moving) pad.sprintOn = false;
+    pad.sprint = !!pad.sprintOn;
+    // Aktionen
+    if (now[7]) { if (!prev[7]) this.clickL = true; this.mouseL = true; } else if (prev[7]) this.mouseL = false;
+    if (now[6]) { if (!prev[6]) this.clickR = true; this.mouseR = true; } else if (prev[6]) this.mouseR = false;
+    if (hit(2)) { this.openInv(); return; }
+    if (hit(3)) this.view3 = !this.view3;
+    if (hit(4) || hit(14)) this.select((this.sel + 8) % 9);
+    if (hit(5) || hit(15)) this.select((this.sel + 1) % 9);
+    if (hit(13) || hit(8)) this.dropSelected(false);
+    if (hit(11)) this.pickBlock();
+    if (hit(12) && this.mode === 'creative') { this.player.flying = !this.player.flying; this.player.vy = 0; }
+    this.padActive = true;
+  }
+
   // ---------- Zustände ----------
-  pause() { if (this.state !== 'play') return; this.state = 'pause'; this.unlock(); this.mouseL = this.mouseR = false; $('pause').classList.remove('hide'); $('pInfo').textContent = this.meta ? `${this.meta.name} · ${this.mode === 'creative' ? 'Kreativ' : 'Überleben'} · Startwert ${this.meta.seedText || this.meta.seed}` : ''; this.save(); }
+  pause() { if (this.state !== 'play') return; this.state = 'pause'; this.unlock(); this.mouseL = this.mouseR = false; $('pause').classList.remove('hide'); $('pInfo').textContent = this.meta ? `${this.meta.name} · ${this.mode === 'creative' ? 'Kreativ' : 'Überleben'} · Startwert ${this.meta.seedText || this.meta.seed}` : ''; this.ui.onPause(); this.save(); }
   resume(fromClick) {
     $('pause').classList.add('hide');
     this.ui.closeAllSubs();
@@ -386,7 +452,7 @@ class Game {
     if (fromClick) this.lock();
   }
   openInv(chest) { this.state = 'inv'; this.unlock(); this.mouseL = this.mouseR = false; this.mine = null; this.ui.openInventory(chest); }
-  closeInv() { this.ui.closeInventory(); this.state = 'play'; this.lock(); }
+  closeInv(noLock) { this.ui.closeInventory(); this.state = 'play'; if (!noLock) this.lock(); }
   onDeath(cause) {
     const msgs = { Sturz: 'Du bist zu tief gefallen.', Lava: 'Lava ist heiß!', Feuer: 'Du bist verbrannt.', Ertrinken: 'Dir ging die Luft aus.', Schattling: 'Ein Schattling hat dich erwischt.', Explosion: 'Zu nah an der Explosion!', Kaktus: 'Kakteen pieksen.', Leere: 'Du bist ins Nichts gefallen.', Magma: 'Magma ist heiß!' };
     $('deathMsg').textContent = msgs[cause] || 'Du bist gestorben.';
@@ -396,12 +462,12 @@ class Game {
     this.state = 'dead'; this.unlock();
     $('death').classList.remove('hide');
   }
-  respawn() {
+  respawn(noLock) {
     $('death').classList.add('hide');
     const p = this.player;
     p.reset(this.spawn.x, this.spawn.y + 0.5, this.spawn.z);
     this.world.setCenter(p.x, p.z);
-    this.state = 'play'; this.lock();
+    this.state = 'play'; if (!noLock) this.lock();
   }
 
   // ---------- Hauptschleife ----------
@@ -417,6 +483,7 @@ class Game {
     const w = this.world;
     if (!w) return;
     try {
+      this.pollPad(dt);
       if (this.state === 'menuload' || this.state === 'menu') this.menuFrame(dt, now);
       else if (this.state === 'loading') this.loadingFrame(dt, now);
       else this.gameFrame(dt, now);
@@ -475,9 +542,10 @@ class Game {
       this.ui.setLoading(null);
       this.ui.showHUD(true);
       this.ui.dirty = true;
-      $('modeTag').textContent = this.mode === 'creative' ? 'Kreativ' : 'Überleben';
+      this.updateModeTag();
       $('death').classList.add('hide'); $('pause').classList.add('hide');
       this.ui.toast(this.meta.name, 2500);
+      if (this.hostAfterLoad) { this.hostAfterLoad = false; this.later(0.3, () => { if (this.state === 'play' && !(this.net && this.net.active)) this.ui.openOnline(true); }); }
       if (!this.tipsShown) {
         this.tipsShown = true;
         const tips = this.mode === 'survival'
@@ -542,16 +610,18 @@ class Game {
       if (this.state === 'play') this.interact(dt);
       this.entities.update(dt);
       w.time += dt;
-      this.tod = (this.tod + dt / DAY_LEN) % 1;
+      if (!(this.dev && this.devOpts.freeze)) this.tod = (this.tod + dt / DAY_LEN) % 1;
       this.playTime += dt;
       this.updateWeather(dt);
       this.ambient(dt);
       if (this.portalLock) { const ub = p.blockUnder(); if (ub !== B.portal_stone) this.portalLock = null; }
+      if (this.settle) this.settleFrame();
       const bi = w.biomeAt(Math.floor(p.x), Math.floor(p.z));
       if (bi !== this.lastBiome) { this.lastBiome = bi; this.biomeT = 2.5; }
       if (this.biomeT > 0) { this.biomeT -= dt; if (this.biomeT <= 0 && !this.visited.has(bi)) { this.visited.add(bi); if (this.playTime > 3) { this.ui.toast('Neues Gebiet entdeckt: ' + GEN.BIOME_NAMES[bi], 3200); this.audio.play('craft', null, 0.4); } } }
       if (this.time - this.lastSave > 45) this.save();
     }
+    if (this.net) this.net.update(dt);
     this.parts.update(this.state === 'pause' ? 0 : dt, w, this);
     w.setCenter(p.x, p.z);
     w.update(now, 9);
@@ -617,6 +687,7 @@ class Game {
   updateWeather(dt) {
     const W = this.weather, p = this.player, w = this.world;
     W.t -= dt;
+    if (this.net && this.net.isClient) W.t = 999; // das Wetter bestimmt der Gastgeber
     if (W.t <= 0) {
       const r = Math.random();
       if (W.type === 'klar') { W.type = r < 0.7 ? 'regen' : 'gewitter'; W.t = 120 + Math.random() * 200; }
@@ -678,6 +749,43 @@ class Game {
     if (bi === GEN.BI.CHERRY && rnd() < dt * 10) { const q = around(12, 6); q.y += 6; this.parts.emit({ x: q.x, y: q.y, z: q.z, vx: 0.5, vy: -0.8, vz: 0.2, life: 7, size: 0.07, col: [1, 0.72, 0.85, 1], flags: 2 | 4 | 16 }); }
     if (bi === GEN.BI.VOLCANO && rnd() < dt * 14) { const q = around(16, 10); if (rnd() < 0.5) this.parts.emit({ x: q.x, y: q.y, z: q.z, vy: 1 + rnd(), life: 3, size: 0.06, size1: 0.01, col: [1, 0.5, 0.1, 1], flags: 1 | 16 }); else this.parts.emit({ x: q.x, y: q.y + 6, z: q.z, vy: -0.6, life: 8, size: 0.07, col: [0.35, 0.33, 0.33, 0.8], flags: 2 | 4 | 16 }); }
     if (p.headIn === 1 && rnd() < dt * 4) this.parts.emit({ x: p.x + (rnd() - 0.5), y: p.eyeY - 0.2, z: p.z + (rnd() - 0.5), vy: 1.5, life: 2, size: 0.07, col: [0.8, 0.9, 1, 0.8], flags: 16 });
+    this.natureSounds(dt, bi);
+  }
+  // Naturgeräusche: Vögel, Grillen, Eulen, Tropfen in Höhlen, Wellen, Wind in der Höhe
+  natureSounds(dt, bi) {
+    const A = this.audio; if (!A.ctx) return;
+    const p = this.player, w = this.world, e = this.env, rnd = Math.random, BI = GEN.BI;
+    const T = this.ambT || (this.ambT = { bird: 3, cricket: 1, owl: 25, drip: 2, bub: 1 });
+    for (const k in T) T[k] -= dt;
+    const ex = Math.floor(p.x), ez = Math.floor(p.z), ey = Math.floor(p.eyeY);
+    const exposed = w.skyExposed(ex, ey, ez);
+    const top = w.topY(ex, ez);
+    const nearSurface = exposed || p.y > top - 6;
+    const rain = this.weather.rain * (this.localRain || 0);
+    const cave = !exposed && p.y < S.SEA - 3 && p.y < top - 8;
+    const under = p.headIn === 1;
+    const green = bi === BI.PLAINS || bi === BI.FOREST || bi === BI.CHERRY || bi === BI.TAIGA || bi === BI.MUSHROOM || bi === BI.RIVER;
+    const spot = (r0, r1, up) => { const a = rnd() * Math.PI * 2, d = r0 + rnd() * (r1 - r0); return { x: p.x + Math.cos(a) * d, y: p.y + up * (0.3 + rnd()), z: p.z + Math.sin(a) * d }; };
+    if (!under && nearSurface && rain < 0.35) {
+      if (T.bird <= 0) { T.bird = 2 + rnd() * 6; if (green && e.night < 0.35 && p.y < 120) A.play('bird', spot(7, 24, 6), 0.5 + rnd() * 0.4); }
+      if (T.cricket <= 0) { T.cricket = 0.6 + rnd() * 1.4; if (e.night > 0.55 && (green || bi === BI.BEACH || bi === BI.DESERT) && p.y < 110) A.play('cricket', spot(4, 16, 0.5), 0.35 + rnd() * 0.3); }
+      if (T.owl <= 0) { T.owl = 18 + rnd() * 30; if (e.night > 0.7 && (bi === BI.FOREST || bi === BI.TAIGA)) A.play('owl', spot(14, 30, 8), 0.6); }
+    }
+    if (cave && T.drip <= 0) { T.drip = 1.2 + rnd() * 4; A.play('drip', spot(2, 8, 3), 0.5 + rnd() * 0.4); }
+    if (bi === BI.VOLCANO && T.bub <= 0) { T.bub = 0.4 + rnd() * 1.5; if (nearSurface) A.play('bubble', spot(5, 18, 0), 0.4); }
+    // Wellen am Meer und am Fluss
+    const sea = bi === BI.OCEAN || bi === BI.BEACH || bi === BI.FROZEN_OCEAN, river = bi === BI.RIVER;
+    const nearSea = (sea || river) && !under && exposed && p.y > S.SEA - 4 && p.y < S.SEA + 18;
+    const wl = nearSea ? (sea ? 0.2 : 0.08) * (1 - Math.max(0, p.y - S.SEA - 4) / 14) : 0;
+    const sw = Math.sin(this.time * 0.75) * 0.5 + Math.sin(this.time * 0.31 + 1) * 0.5;
+    A.loop('waves', Math.max(0, wl * (0.55 + 0.45 * sw)));
+    if (wl > 0) A.loopTone('waves', 420 + 260 * (sw * 0.5 + 0.5));
+    // Wind in der Höhe und bei Sturm
+    const alt = Math.max(0, Math.min(1, (p.y - 100) / 60));
+    const storm = this.weather.type === 'gewitter' ? rain * 0.6 : this.weather.type === 'regen' ? rain * 0.25 : 0;
+    const gl = !exposed && !nearSurface ? 0 : (alt * 0.22 + storm * 0.16) * (0.6 + 0.4 * Math.sin(this.time * 0.5 + Math.sin(this.time * 0.13) * 3));
+    A.loop('gust', Math.max(0, gl));
+    if (gl > 0) A.loopTone('gust', 300 + 260 * (0.5 + 0.5 * Math.sin(this.time * 0.37)));
   }
   rainSplash(x, y, z, liquid) {
     if (Math.random() < 0.35) this.parts.emit({ x, y: y + 0.05, z, vx: (Math.random() - 0.5) * 1.5, vy: 1.6, vz: (Math.random() - 0.5) * 1.5, life: 0.25, size: 0.06, col: liquid ? [0.75, 0.85, 1, 0.7] : [0.8, 0.85, 0.95, 0.5], grav: 12 });
@@ -712,7 +820,7 @@ class Game {
       } else {
         const st = this.held();
         if (!this.mine || this.mine.x !== t.x || this.mine.y !== t.y || this.mine.z !== t.z || this.mine.b !== t.b) this.mine = { x: t.x, y: t.y, z: t.z, b: t.b, p: 0, snd: 0, face: t.face };
-        const bt = breakTime(t.b, st) * (st && S.ITEMS[st.id].drill ? 1.3 : 1);
+        const bt = this.dev && this.devOpts.insta && S.BLOCKS[t.b].hard >= 0 ? 0.05 : breakTime(t.b, st) * (st && S.ITEMS[st.id].drill ? 1.3 : 1);
         if (this.cool <= 0) {
           this.mine.p += dt / bt;
           this.mine.snd -= dt;
@@ -725,11 +833,18 @@ class Game {
     // --- Bauen / Benutzen ---
     this.useCool = Math.max(0, (this.useCool || 0) - dt);
     if (this.clickR) { this.clickR = false; this.use(hit, mob); this.rRepeat = 0.3; }
-    else if (this.mouseR && (this.locked || this.touch)) { this.rRepeat -= dt; if (this.rRepeat <= 0) { this.use(hit, mob); this.rRepeat = 0.22; } }
+    else if (this.mouseR && (this.locked || this.touch || this.padIn)) { this.rRepeat -= dt; if (this.rRepeat <= 0) { this.use(hit, mob); this.rRepeat = 0.22; } }
   }
   use(hit, mob) {
     const p = this.player, w = this.world, st = this.held(), it = st && S.ITEMS[st.id];
     const crea = this.mode === 'creative';
+    // Blöcke mit Funktion haben Vorrang (auch mit Essen oder Werkzeug in der Hand)
+    if (hit && !(this.inp.sneak && st && it.block)) {
+      const b = hit.b;
+      if (b === B.bomb) { this.setB(hit.x, hit.y, hit.z, 0); this.entities.primeBomb(hit.x, hit.y, hit.z, 2.6); if (this.net && this.net.active) this.net.prime(hit.x, hit.y, hit.z); this.swing = 1; return; }
+      if (b === B.chest) { this.openInv(this.chestAt(hit.x, hit.y, hit.z)); return; }
+      if ((b === B.workbench || b === B.furnace) && !crea) { this.openInv(); return; }
+    }
     // Essen
     if (it && it.food) {
       if (p.hp < p.maxHp && !crea) { p.hp = Math.min(p.maxHp, p.hp + it.food); this.consume(1); this.audio.play('eat'); this.swing = 1; this.burst(p.x, p.eyeY - 0.3, p.z, [1, 0.4, 0.4, 1], 8); }
@@ -745,16 +860,20 @@ class Game {
       return;
     }
     if (it && (it.use === 'jetpack' || it.use === 'glider')) { const key = this.touch ? '„Sprung“' : 'die Leertaste'; this.ui.msg(it.use === 'jetpack' ? `Raketenrucksack: einfach im Inventar tragen und in der Luft ${key} halten.` : `Gleitschirm: im Inventar tragen und beim Fallen ${key} halten.`); return; }
-    if (!hit) return;
-    const b = hit.b, d = S.BLOCKS[b];
-    // Blöcke mit Funktion
-    const sneakPlace = this.inp.sneak && st && it.block;
-    if (!sneakPlace) {
-      if (b === B.bomb) { w.setBlock(hit.x, hit.y, hit.z, 0); this.entities.primeBomb(hit.x, hit.y, hit.z, 2.6); this.swing = 1; return; }
-      if (b === B.chest) { this.openInv(this.chestAt(hit.x, hit.y, hit.z)); return; }
-      if (b === B.workbench || b === B.furnace) { if (!crea) { this.openInv(); return; } }
+    if (it && it.dev) {
+      if (!this.dev) { this.ui.msg('Dieser Stab funktioniert nur im Entwicklermodus.'); return; }
+      if (this.useCool > 0) return;
+      const far = hit || this.lookHit(it.use === 'shaper' ? 40 : 90);
+      if (!far) return;
+      this.useCool = 0.35;
+      if (it.use === 'thunder') { this.thunderAt(far.x + 0.5, far.z + 0.5, true); this.swing = 1; return; }
+      if (it.use === 'crater') { this.explode(far.x + 0.5, far.y + 0.5, far.z + 0.5, 6, { source: 'crater' }); this.swing = 1; return; }
+      if (it.use === 'shaper') { this.shapeAt(far, this.inp.sneak); return; }
     }
+    if (!hit) return;
+    const b = hit.b;
     if (it && it.use === 'wand') { this.wandUse(hit); return; }
+
     if (!st || !it.block) return;
     // Setzen
     let x = hit.px, y = hit.py, z = hit.pz;
@@ -768,7 +887,7 @@ class Game {
       if (!COLH[below] || S.LIQ[below]) { if (!(nd.key.startsWith('cluster') && COLH[w.getBlock(x, y + 1, z)])) return; }
     }
     if (COLH[st.id] && !this.blockFreeOfBodies(x, y, z)) return;
-    if (w.setBlock(x, y, z, st.id)) {
+    if (this.setB(x, y, z, st.id)) {
       if (!crea) this.consume(1);
       this.audio.material(nd.snd, 'place', { x: x + 0.5, y: y + 0.5, z: z + 0.5 });
       this.swing = 1;
@@ -781,7 +900,20 @@ class Game {
     const p = this.player;
     if (ov(p, p.w, p.h)) return false;
     for (const e of this.entities.list) if (!e.dead && e.type !== 'item' && e.type !== 'plasma' && ov(e, e.w, e.h)) return false;
+    if (this.net) for (const rp of this.net.remotes()) if (ov(rp, 0.6, 1.8)) return false;
     return true;
+  }
+  // Block setzen, den der Spieler selbst verändert (wird an Mitspieler geschickt)
+  setB(x, y, z, id) {
+    if (!this.world.setBlock(x, y, z, id)) return false;
+    if (this.net && this.net.active) this.net.edit(x, y, z, id);
+    return true;
+  }
+  setMany(list) {
+    const n = this.world.setMany(list);
+    if (n && this.net && this.net.active) this.net.multi(list);
+    if (list.length) this.world.flushNear(list[0][0], list[0][2]);
+    return n;
   }
   consume(n) { const s = this.inv.slots[this.sel]; if (!s) return; s.n -= n; if (s.n <= 0) this.inv.slots[this.sel] = null; this.inv.changed(); }
   useDurability(n) {
@@ -811,7 +943,7 @@ class Game {
       const d = S.BLOCKS[b];
       if (d.hard < 0 && !crea) continue;
       if (b === B.bedrock && !crea) continue;
-      if (!w.setBlock(bx, by, bz, 0)) continue;
+      if (!this.setB(bx, by, bz, 0)) continue;
       this.audio.material(d.snd, 'break', { x: bx + 0.5, y: by + 0.5, z: bz + 0.5 });
       this.blockDust(bx, by, bz, b, 14);
       if (b === B.chest) this.removeChest(bx, by, bz);
@@ -872,7 +1004,7 @@ class Game {
       for (const a of ax) for (const s of [-1, 1]) { const c = [x, y, z]; c[a] += s; q.push(c); }
     }
     if (!out.length) return;
-    w.setMany(out);
+    this.setMany(out);
     if (!crea) this.inv.remove(b, out.length);
     this.audio.play('craft', null, 0.5); this.swing = 1;
     for (const [x, y, z] of out) if (Math.random() < 0.5) this.parts.emit({ x: x + 0.5, y: y + 0.5, z: z + 0.5, vy: 1, life: 0.6, size: 0.2, size1: 0.02, col: [1, 0.85, 0.3, 1], flags: 1 });
@@ -931,10 +1063,11 @@ class Game {
   }
   explode(x, y, z, r, opts) {
     opts = opts || {};
+    const remote = !!opts.remote;
     const w = this.world, crea = this.mode === 'creative';
     const R = Math.ceil(r);
     const list = [], chain = [], drops = [];
-    if (!opts.noBlocks) {
+    if (!opts.noBlocks && !remote) {
       for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
         const bx = Math.floor(x + dx), by = Math.floor(y + dy), bz = Math.floor(z + dz);
         const d = Math.hypot(bx + 0.5 - x, by + 0.5 - y, bz + 0.5 - z);
@@ -943,20 +1076,22 @@ class Game {
         if (!b || S.LIQ[b]) continue;
         const def = S.BLOCKS[b];
         if (def.hard < 0 || (b === B.obsidian && r < 5)) continue;
-        if (b === B.bomb) { chain.push([bx, by, bz]); list.push([bx, by, bz, 0]); continue; }
+        if (b === B.bomb) { if (!remote) chain.push([bx, by, bz]); list.push([bx, by, bz, 0]); continue; }
         list.push([bx, by, bz, 0]);
         if (b === B.chest) this.removeChest(bx, by, bz);
-        if (!crea && Math.random() < 0.25) drops.push([bx, by, bz, b]);
+        if (!crea && !remote && Math.random() < 0.25) drops.push([bx, by, bz, b]);
       }
       w.setMany(list);
+      if (this.net && this.net.active && list.length) this.net.multi(list);
       for (const [bx, by, bz] of chain) this.entities.primeBomb(bx, by, bz, 0.25 + Math.random() * 0.45);
       for (const [bx, by, bz, b] of drops) for (const [id, n] of dropsFor(b, { id: I.drill }, Math.random)) this.entities.dropItem(bx + 0.5, by + 0.5, bz + 0.5, id, n);
       w.flushNear(Math.floor(x), Math.floor(z));
     }
+    if (!remote && this.net && this.net.active) this.net.explode(x, y, z, r, opts.source);
     // Schaden & Rückstoß
     const hurtR = r * 2;
     for (const e of this.entities.list) {
-      if (e.dead) continue;
+      if (e.dead || e.remote) continue;
       const dx = e.x - x, dy = e.y + e.h / 2 - y, dz = e.z - z, d = Math.hypot(dx, dy, dz);
       if (d > hurtR) continue;
       const k = (1 - d / hurtR), l = d || 1;
@@ -968,7 +1103,8 @@ class Game {
       if (d < hurtR) {
         const k = 1 - d / hurtR, l = d || 1;
         p.vx += dx / l * k * 18; p.vy += dy / l * k * 10 + k * 8; p.vz += dz / l * k * 18; p.onGround = false;
-        if (opts.source !== 'plasma' || d < r) p.damage(Math.round(k * r * 3), 'Explosion', x, z);
+        const own = !remote && (opts.source === 'crater' || opts.source === 'bolt');
+        if (!own && (opts.source !== 'plasma' || d < r)) p.damage(Math.round(k * r * 3), 'Explosion', x, z);
       }
       this.shake = Math.min(1.2, this.shake + Math.max(0, 1 - d / 45) * (r / 3));
     }
@@ -997,25 +1133,40 @@ class Game {
   burst(x, y, z, col, n) { for (let i = 0; i < n; i++) this.parts.emit({ x, y, z, vx: (Math.random() - 0.5) * 6, vy: Math.random() * 5, vz: (Math.random() - 0.5) * 6, life: 0.6 + Math.random() * 0.5, size: 0.16, size1: 0.02, col, flags: 1, drag: 2 }); }
 
   // ---------- Befehle ----------
+  // Text ohne "/" ist im Mehrspieler eine Chatnachricht
+  submitChat(txt) {
+    txt = String(txt || '').trim();
+    if (!txt) return;
+    if (txt[0] === '/' || !(this.net && this.net.active)) { this.command(txt); return; }
+    this.net.chat(txt);
+  }
   command(txt) {
     const a = txt.replace(/^\//, '').trim().split(/\s+/), c = (a[0] || '').toLowerCase();
     const p = this.player, say = t => this.ui.msg(t);
     const cheat = () => { this.cheated = true; };
+    const DEVCMD = ['zeit', 'time', 'wetter', 'weather', 'gib', 'give', 'tp', 'heilen', 'heal', 'kreatur', 'summon', 'geist', 'gott', 'röntgen', 'roentgen', 'xray', 'tempo', 'blitz', 'zeitstopp', 'supersprung', 'entwickler', 'dev', 'biom'];
+    if (DEVCMD.includes(c) && !this.dev) { say('Dieser Befehl gehört zu den Entwickler-Werkzeugen. Gib im Hauptmenü den Entwicklercode ein, um ihn freizuschalten.'); return; }
+    const netClient = this.net && this.net.isClient;
+    const onOff = (v, cur) => v === 'an' || v === 'on' || v === '1' ? true : v === 'aus' || v === 'off' || v === '0' ? false : !cur;
     switch (c) {
       case 'hilfe': case 'help': case '?':
-        say('/zeit tag|nacht|mittag|<0-24> · /wetter klar|regen|gewitter · /modus kreativ|überleben · /gib <name> [anzahl] · /tp x y z · /spawn · /heilen · /fliegen · /kreatur flauschling|schattling|rochen · /startwert'); break;
+        say('Befehle: /spawn · /startwert · /modus kreativ|überleben · /hilfe' + (this.net && this.net.active ? ' · Text ohne / ist eine Chatnachricht' : ''));
+        if (this.dev) say('Entwickler: /zeit tag|nacht|<0-24> · /wetter klar|regen|gewitter · /gib <name> [anzahl] · /tp x y z · /heilen · /fliegen · /kreatur flauschling|schattling|rochen · /geist · /gott · /röntgen · /tempo 1-5 · /supersprung · /zeitstopp · /blitz · /biom <name> · /entwickler (Fenster, Taste F9)');
+        break;
       case 'zeit': case 'time': {
         const v = (a[1] || '').toLowerCase();
         const m = { tag: 0.3, morgen: 0.26, mittag: 0.5, abend: 0.72, nacht: 0.85, mitternacht: 0 };
-        if (v in m) this.tod = m[v]; else if (!isNaN(+v) && v !== '') this.tod = (((+v % 24) + 24) % 24) / 24; else { say('Benutze: /zeit tag|nacht|mittag|abend|<Stunde>'); break; }
-        say('Zeit gesetzt.'); cheat(); break;
+        let t;
+        if (v in m) t = m[v]; else if (!isNaN(+v) && v !== '') t = (((+v % 24) + 24) % 24) / 24; else { say('Benutze: /zeit tag|nacht|mittag|abend|<Stunde>'); break; }
+        this.setTime(t); say('Zeit gesetzt.'); cheat(); break;
       }
       case 'wetter': case 'weather': {
         const v = (a[1] || '').toLowerCase();
         if (!['klar', 'regen', 'gewitter'].includes(v)) { say('Benutze: /wetter klar|regen|gewitter'); break; }
-        this.weather.type = v; this.weather.t = 300; this.weather.nextBolt = 2; this.weather.rain = v === 'klar' ? 0 : 1; say('Wetter: ' + v); break;
+        this.setWeather(v); say('Wetter: ' + v); break;
       }
       case 'modus': case 'gm': case 'gamemode': {
+        if (netClient) { say('Im Mehrspieler bestimmt der Gastgeber den Spielmodus.'); break; }
         const v = (a[1] || '').toLowerCase();
         if (v.startsWith('k') || v === 'c' || v === '1' || v === 'creative') this.setMode('creative');
         else if (v.startsWith('ü') || v.startsWith('u') || v === 's' || v === '0' || v === 'survival') this.setMode('survival');
@@ -1032,29 +1183,204 @@ class Game {
       case 'tp': {
         const v = a.slice(1, 4).map(Number);
         if (v.length < 3 || v.some(isNaN)) { say('Benutze: /tp x y z'); break; }
-        p.x = v[0] + 0.5; p.y = v[1]; p.z = v[2] + 0.5; p.vx = p.vy = p.vz = 0; p.fallTop = p.y; say('Teleportiert.'); break;
+        this.teleport(v[0] + 0.5, v[1], v[2] + 0.5); say('Teleportiert.'); break;
       }
-      case 'spawn': p.x = this.spawn.x; p.y = this.spawn.y + 0.5; p.z = this.spawn.z; p.vy = 0; p.fallTop = p.y; break;
+      case 'spawn': this.teleport(this.spawn.x, this.spawn.y + 0.5, this.spawn.z); break;
       case 'heilen': case 'heal': p.hp = p.maxHp; p.air = 10; p.burnT = 0; say('Geheilt.'); break;
-      case 'fliegen': case 'fly': if (this.mode === 'creative') { p.flying = !p.flying; } else say('Fliegen geht nur im Kreativmodus – oder mit dem Raketenrucksack!'); break;
+      case 'fliegen': case 'fly': if (this.mode === 'creative') { p.flying = !p.flying; } else if (this.dev) { this.devSet('ghost', !this.devOpts.ghost); } else say('Fliegen geht nur im Kreativmodus – oder mit dem Raketenrucksack!'); break;
       case 'startwert': case 'seed': say('Startwert: ' + (this.meta ? (this.meta.seedText || this.meta.seed) : '?')); break;
       case 'kreatur': case 'summon': {
         const v = (a[1] || '').toLowerCase();
         const t = v.startsWith('fl') ? 'flausch' : v.startsWith('sch') ? 'schattling' : v.startsWith('ro') || v.startsWith('him') ? 'rochen' : null;
         if (!t) { say('Benutze: /kreatur flauschling|schattling|rochen'); break; }
-        const [dx, , dz] = this.eyeDir();
-        this.entities.spawnMob(t, p.x + dx * 3, p.y + (t === 'rochen' ? 3 : 0.2), p.z + dz * 3);
+        this.summon(t);
         break;
       }
+      case 'geist': this.devSet('ghost', onOff((a[1] || '').toLowerCase(), this.devOpts.ghost)); break;
+      case 'gott': this.devSet('god', onOff((a[1] || '').toLowerCase(), this.devOpts.god)); break;
+      case 'röntgen': case 'roentgen': case 'xray': this.devSet('xray', onOff((a[1] || '').toLowerCase(), this.devOpts.xray)); break;
+      case 'supersprung': this.devSet('jump', onOff((a[1] || '').toLowerCase(), this.devOpts.jump)); break;
+      case 'zeitstopp': this.devSet('freeze', onOff((a[1] || '').toLowerCase(), this.devOpts.freeze)); break;
+      case 'tempo': { const v = +a[1]; if (!(v >= 1 && v <= 5)) { say('Benutze: /tempo 1 bis 5'); break; } this.devSet('speed', v); break; }
+      case 'blitz': { const hit = this.lookHit(80); if (hit) this.thunderAt(hit.x + 0.5, hit.z + 0.5, true); else say('Schau auf einen Block in der Nähe.'); break; }
+      case 'biom': this.devBiome(a.slice(1).join(' ')); break;
+      case 'entwickler': case 'dev': this.ui.openDev(); break;
       default: say('Unbekannter Befehl. /hilfe zeigt alle Befehle.');
     }
   }
-  setMode(m) {
+  teleport(x, y, z) {
+    const p = this.player;
+    p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.fallTop = p.y; p.hook = null;
+    this.world.setCenter(p.x, p.z);
+  }
+  setTime(t) {
+    if (this.net && this.net.isClient) { this.net.request('time', t); return; }
+    this.tod = ((t % 1) + 1) % 1;
+  }
+  setWeather(v) {
+    if (this.net && this.net.isClient) { this.net.request('weather', v); return; }
+    this.weather.type = v; this.weather.t = 300; this.weather.nextBolt = 2; this.weather.rain = v === 'klar' ? 0 : 1;
+  }
+  summon(t) {
+    const p = this.player, [dx, , dz] = this.eyeDir();
+    const x = p.x + dx * 3, y = p.y + (t === 'rochen' ? 3 : 0.2), z = p.z + dz * 3;
+    if (this.net && this.net.isClient) { this.net.request('spawn', [t, x, y, z]); return; }
+    this.entities.spawnMob(t, x, y, z);
+  }
+  lookHit(dist) { const p = this.player, [dx, dy, dz] = this.eyeDir(); return this.world.raycast(p.x, p.eyeY, p.z, dx, dy, dz, dist, false); }
+  // ---------- Entwickler ----------
+  setDev(on) {
+    this.dev = !!on; this.settings.dev = this.dev; this.saveSettings();
+    if (!this.dev) { for (const k of ['ghost', 'god', 'insta', 'xray', 'jump', 'freeze']) this.devOpts[k] = false; this.devOpts.speed = 1; if (this.world) this.world.setXray(false); }
+    this.updateModeTag();
+  }
+  devSet(k, v) {
+    if (!this.dev) return;
+    this.devOpts[k] = v;
+    const names = { ghost: 'Geistermodus', god: 'Unverwundbar', insta: 'Sofort abbauen', xray: 'Röntgenblick', jump: 'Supersprung', freeze: 'Zeit angehalten' };
+    if (k === 'xray' && this.world) this.world.setXray(v);
+    if (k === 'ghost' && !v && this.mode !== 'creative') this.player.flying = false;
+    if (k === 'speed') this.ui.msg('Tempo: ' + v + '×');
+    else if (names[k]) this.ui.msg(names[k] + ': ' + (v ? 'an' : 'aus'));
+    this.ui.syncDev && this.ui.syncDev();
+  }
+  devBiome(name) {
+    const q = String(name || '').trim().toLowerCase();
+    const bi = GEN.BIOME_NAMES.findIndex(n => n.toLowerCase().startsWith(q) && q);
+    if (bi < 0) { this.ui.msg('Gebiete: ' + GEN.BIOME_NAMES.join(', ')); return; }
+    const gen = this.world.gen, o = {}, p = this.player;
+    for (let r = 32; r < 6000; r += 24) for (let k = 0; k < 24; k++) {
+      const an = k / 24 * Math.PI * 2 + r * 0.01, x = Math.floor(p.x + Math.cos(an) * r), z = Math.floor(p.z + Math.sin(an) * r);
+      gen.column(x, z, o);
+      if (o.b === bi) { this.teleport(x + 0.5, Math.max(o.h + 2, S.SEA + 2) + 1, z + 0.5); p.flying = true; this.settle = { x: x + 0.5, z: z + 0.5, h: Math.max(o.h, S.SEA), until: this.time + 25 }; this.ui.toast('Unterwegs: ' + GEN.BIOME_NAMES[bi], 2500); return; }
+    }
+    this.ui.msg('Kein Gebiet „' + GEN.BIOME_NAMES[bi] + '“ in der Nähe gefunden.');
+  }
+  // nach einer Reise: sobald das Gelände geladen ist, auf einen freien Platz stellen
+  settleFrame() {
+    const st = this.settle, p = this.player, w = this.world;
+    if (this.time > st.until || Math.hypot(p.x - st.x, p.z - st.z) > 6) { this.settle = null; return; }
+    const x = Math.floor(p.x), z = Math.floor(p.z);
+    if (!w.isReady(x, z)) return;
+    // auf die echte Oberfläche – unter einer Himmelsinsel hindurch auf den Boden darunter
+    let y = w.topY(x, z);
+    if (y > st.h + 24) { let yy = y; while (yy > st.h && S.SOLID[w.getBlock(x, yy, z)]) yy--; while (yy > 1 && !S.SOLID[w.getBlock(x, yy, z)]) yy--; if (yy > 1 && yy >= st.h - 12) y = yy; }
+    y = Math.max(1, y + 1);
+    while (y < S.CH - 3 && !boxFree(w, p.x, y, p.z, p.w, p.h)) y++;
+    p.y = y + 0.05; p.vy = 0; p.fallTop = p.y;
+    this.settle = null;
+  }
+  giveDevItems() {
+    for (const id of [I.thunder_staff, I.shaper, I.crater_staff]) if (!this.inv.has(id)) this.inv.add(id, 1);
+    this.ui.msg('Blitzstab, Weltenformer und Kraterstab sind in deinem Inventar.');
+  }
+  giveGadgets() {
+    for (const id of [I.jetpack, I.glider, I.grapple, I.blaster, I.drill, I.wand]) if (!this.inv.has(id)) this.inv.add(id, 1);
+    this.ui.msg('Alle Spezial-Sachen erhalten.');
+  }
+  // Blitz einschlagen lassen (Blitzstab, /blitz)
+  thunderAt(x, z, local) {
+    const w = this.world, bx = Math.floor(x), bz = Math.floor(z);
+    const top = Math.max(0, w.topY(bx, bz));
+    const data = [], segs = 9; let px = 0, py = 180, pz = 0;
+    for (let i = 1; i <= segs; i++) { const ny = 180 - (180 - top - 1) * i / segs; const nx = i === segs ? 0 : (Math.random() - 0.5) * 3, nz = i === segs ? 0 : (Math.random() - 0.5) * 3; data.push(px, py, pz, nx, ny, nz); px = nx; py = ny; pz = nz; }
+    this.weather.bolt = { data: new Float32Array(data), x: bx + 0.5, z: bz + 0.5, t: 0.35 };
+    this.flash = Math.max(this.flash, 0.9);
+    this.audio.play('thunder', null, 1);
+    if (local) {
+      if (this.net && this.net.active) this.net.bolt(bx + 0.5, bz + 0.5);
+      this.explode(bx + 0.5, top + 1, bz + 0.5, 1.6, { source: 'bolt' });
+    }
+  }
+  // Weltenformer: Kugel aus dem anvisierten Block, mit Ducken eine Kugel entfernen
+  shapeAt(hit, remove) {
+    const w = this.world, p = this.player, r = remove ? 3.6 : 2.8, R = Math.ceil(r), list = [];
+    let cx = remove ? hit.x : hit.px, cy = remove ? hit.y : hit.py, cz = remove ? hit.z : hit.pz;
+    if (!remove) {
+      // zu nah? Kugel in Blickrichtung wegschieben, damit man nicht eingemauert wird
+      const [dx, dy, dz] = this.eyeDir(), d = Math.hypot(cx + 0.5 - p.x, cy + 0.5 - p.eyeY, cz + 0.5 - p.z), need = r + 1.6;
+      if (d < need) { const k = need - d; cx = Math.floor(cx + 0.5 + dx * k); cy = Math.floor(cy + 0.5 + dy * k); cz = Math.floor(cz + 0.5 + dz * k); }
+    }
+    const id = hit.b === B.bedrock || S.LIQ[hit.b] ? B.stone : hit.b;
+    for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+      if (dx * dx + dy * dy + dz * dz > r * r) continue;
+      const x = cx + dx, y = cy + dy, z = cz + dz;
+      if (y < 1 || y >= S.CH) continue;
+      const cur = w.getBlock(x, y, z);
+      if (remove) { if (cur && cur !== B.bedrock && cur !== B.chest) list.push([x, y, z, 0]); }
+      else if ((cur === 0 || S.REPL[cur]) && this.blockFreeOfBodies(x, y, z) && !(Math.abs(x + 0.5 - p.x) < 1.6 && Math.abs(z + 0.5 - p.z) < 1.6 && y + 1 > p.y - 0.3 && y < p.y + 2.6)) list.push([x, y, z, id]);
+    }
+    if (!list.length) return;
+    this.setMany(list);
+    this.audio.play(remove ? 'explode' : 'craft', { x: cx + 0.5, y: cy + 0.5, z: cz + 0.5 }, remove ? 0.5 : 0.7);
+    for (let i = 0; i < 24; i++) this.parts.emit({ x: cx + 0.5 + (Math.random() - 0.5) * r * 2, y: cy + 0.5 + (Math.random() - 0.5) * r * 2, z: cz + 0.5 + (Math.random() - 0.5) * r * 2, vy: 1, life: 0.8, size: 0.25, size1: 0.02, col: remove ? [0.9, 0.5, 1, 1] : [0.5, 1, 0.6, 1], flags: 1 });
+    this.swing = 1;
+  }
+  setMode(m, quiet) {
     this.mode = m; this.meta.mode = m;
     if (m === 'survival') this.player.flying = false;
-    $('modeTag').textContent = m === 'creative' ? 'Kreativ' : 'Überleben';
-    this.ui.msg('Spielmodus: ' + (m === 'creative' ? 'Kreativ' : 'Überleben'));
+    this.updateModeTag();
+    if (!quiet) this.ui.msg('Spielmodus: ' + (m === 'creative' ? 'Kreativ' : 'Überleben'));
     this.save();
+  }
+  updateModeTag() {
+    const t = $('modeTag'); if (!t) return;
+    t.textContent = '';
+    const s = document.createElement('span'); s.textContent = this.mode === 'creative' ? 'Kreativ' : 'Überleben'; t.appendChild(s);
+    if (this.dev) { const d = document.createElement('b'); d.className = 'devtag'; d.textContent = 'ENTWICKLER'; t.appendChild(d); }
+    if (this.net && this.net.active) { const n = document.createElement('b'); n.className = 'nettag'; n.textContent = 'ONLINE · ' + this.net.playerCount(); t.appendChild(n); }
+  }
+
+  // ---------- Mehrspieler ----------
+  async netHost(setStatus) {
+    if (this.net && this.net.active) return this.net;
+    if (!this.world || !this.meta) throw new Error('Starte zuerst eine Welt.');
+    const n = new Net(this);
+    this.net = n;
+    try { await n.host(setStatus); }
+    catch (e) { if (this.net === n) this.net = null; n.leave(); throw e; }
+    this.updateModeTag();
+    return n;
+  }
+  async netJoin(code, setStatus) {
+    if (this.net) { this.net.leave(); this.net = null; }
+    const n = new Net(this);
+    this.net = n;
+    try { await n.join(code, setStatus); }
+    catch (e) { if (this.net === n) this.net = null; n.leave(); throw e; }
+    return n;
+  }
+  netStop() {
+    if (!this.net) return;
+    const wasClient = this.net.isClient;
+    this.net.leave(); this.net = null;
+    this.updateModeTag();
+    if (wasClient) this.toMenu();
+    else this.ui.msg('Deine Welt ist nicht mehr online.');
+  }
+  netLost(reason) {
+    if (this._lostT && performance.now() - this._lostT < 2000) return;
+    this._lostT = performance.now();
+    if (this.net) { this.net.leave(); this.net = null; }
+    this.toMenu();
+    setTimeout(() => this.ui.toast(reason || 'Verbindung getrennt.', 4500), 300);
+  }
+  // Mitspieler: Welt des Gastgebers starten
+  startNetWorld(info, mods, hostR) {
+    const seed = info.seed | 0;
+    const meta = { id: 'net-' + (this.net ? this.net.code : 'x'), name: info.name || 'Online-Welt', seed, seedText: String(seed), mode: info.mode || 'survival', created: Date.now(), played: Date.now(), net: true };
+    const sp = info.spawn || { x: 0, y: 80, z: 0 };
+    const hp = hostR && hostR.hasPos ? { x: hostR.tx + 1.2, y: hostR.ty + 0.3, z: hostR.tz + 1.2 } : { x: sp.x, y: sp.y + 0.5, z: sp.z };
+    const save = { mods, spawn: sp, player: { x: hp.x, y: hp.y, z: hp.z, yaw: hostR ? hostR.tyaw : 0, pitch: 0, hp: 20 }, tod: info.tod, weather: { type: info.weather || 'klar', t: 999 }, visited: [], playTime: 0 };
+    this.closeAllMenus();
+    this.startWorld(meta, save);
+    this.updateModeTag();
+    this.ui.msg('Verbunden! Drücke T, um mit deinen Freunden zu schreiben.');
+  }
+  closeAllMenus() {
+    for (const id of ['pause', 'death']) $(id).classList.add('hide');
+    this.ui.closeAllSubs();
+    this.ui.closeInventory();
   }
 
   // ---------- Zeichnen ----------
@@ -1089,6 +1415,7 @@ class Game {
       lines.push({ data: new Float32Array([0, 0, 0, p.hook.x - hx, p.hook.y - hy, p.hook.z - hz]), x: hx, y: hy, z: hz, col: [0.85, 0.7, 0.45, 1] });
     }
     if (this.weather.bolt) { const b = this.weather.bolt; lines.push({ data: b.data, x: b.x, y: 0, z: b.z, col: [0.9, 0.9, 1, 1] }); }
+    const fxv = this.r.fx ? this.fxValues(cam, env, rain, under, dt, inGame) : null;
     const self = this;
     const st = Object.assign({}, env, {
       cam, far, world: w, time: this.time, rain, under, clouds: true, flash: Math.min(1, this.flash),
@@ -1097,20 +1424,50 @@ class Game {
       hurt: inGame ? Math.min(1, p.hurtT * 1.4) + (p.hp <= 4 && this.mode === 'survival' ? 0.25 + Math.sin(this.time * 4) * 0.1 : 0) : 0,
       sat: 1 - (inGame && p.dead ? 0.8 : 0),
       portal: this.portalFx,
+      exposure: fxv ? fxv.exposure : 1, wet: fxv ? fxv.wet : 0, mist: fxv ? fxv.mist : 0, handVis: fxv ? fxv.handVis : 1,
       drawModels(r, vp) {
+        const shadow = r.modelPass === 'shadow';
         r.beginModels(vp, st);
         self.entities.draw(r, cam);
-        if (inGame && self.mine && self.mine.p > 0.02) {
+        if (inGame && !shadow && self.mine && self.mine.p > 0.02) {
           const m = self.mine;
           const stage = Math.min(7, Math.floor(m.p * 8));
           const s = 1.004, h = S.SHAPE[m.b] === S.SH_SLAB ? 0.5 : 1;
-          r.drawModel(self.crack[stage], M4.mul(M4.trans(m.x + 0.5 - cam.x, m.y + h / 2 - cam.y, m.z + 0.5 - cam.z), M4.scale(s, s * h, s)), [0.6, 0.6, 0.6], 0, 0);
+          r.drawModel(self.crack[stage], M4.mul(M4.trans(m.x + 0.5 - cam.x, m.y + h / 2 - cam.y, m.z + 0.5 - cam.z), M4.scale(s, s * h, s)), lightAt(self, m.x + 0.5, m.y + 1.2, m.z + 0.5), 0, 0);
         }
-        if (inGame && self.view3 && !p.dead) self.drawPlayerModel(r, cam);
+        if (inGame && (self.view3 || shadow) && !p.dead) self.drawPlayerModel(r, cam);
+        if (inGame && self.net && self.net.active) self.net.draw(r, cam);
       },
       drawHand: inGame && !this.view3 && !p.dead && !this.hideHud ? r => this.drawHand(r, cam) : null,
     });
     this.r.render(st);
+    if (this.net && this.net.active) this.net.tags(inGame && !this.hideHud ? this.r.vp : null, cam, innerWidth, innerHeight);
+  }
+  // Werte fürs Shader-Paket: Augen-Anpassung, Nässe, Morgennebel, Schatten auf der Hand
+  fxValues(cam, env, rain, under, dt, inGame) {
+    const w = this.world, p = this.player;
+    const Lr = w.getLight(Math.floor(cam.x), Math.floor(cam.y), Math.floor(cam.z));
+    const br = l => { l /= 15; return l / (3 - 2 * l); };
+    const outdoor = br(Lr & 15) * (0.05 + 0.95 * env.day) * (1 - rain * 0.3);
+    const torch = br(Math.max((Lr >> 4) & 15, (Lr >> 8) & 15, (Lr >> 12) & 15));
+    const lum = Math.max(outdoor, torch * 0.7);
+    let target = 0.62 + 1.15 * (1 - Math.min(1, lum / 0.5));
+    if (under) target = 1.0;
+    const k = 1 - Math.exp(-dt * 1.3);
+    this.expo = this.expo === undefined || !isFinite(this.expo) ? target : this.expo + (target - this.expo) * k;
+    const wetT = rain > 0.3 ? 1 : 0;
+    this.wet = (this.wet || 0) + (wetT - (this.wet || 0)) * Math.min(1, dt * (wetT ? 0.06 : 0.012));
+    const t = this.tod, morning = Math.max(0, 1 - Math.abs(t - 0.265) / 0.055);
+    const mist = Math.min(1, morning * 0.9 + rain * 0.25);
+    let hv = 1;
+    if (inGame) {
+      const sd = env.sunDir, L = sd[1] >= -0.02 ? sd : [-sd[0], -sd[1], -sd[2]];
+      const hit = w.raycast(p.x, p.eyeY, p.z, L[0], L[1], L[2], 48, false);
+      hv = hit ? 0 : 1;
+      if ((Lr & 15) < 12) hv = 0;
+    }
+    this.handVis = this.handVis === undefined ? hv : this.handVis + (hv - this.handVis) * Math.min(1, dt * 6);
+    return { exposure: this.expo, wet: this.wet, mist, handVis: this.handVis };
   }
   drawHand(r) {
     const p = this.player;
@@ -1123,7 +1480,7 @@ class Game {
     let m;
     if (!st) {
       m = M4.mul(M4.trans(0.48 + bx - sw * 0.12, -0.42 + by + sw * 0.08, -0.55 - sw * 0.15), M4.mul(M4.rotX(-0.25 - sw * 0.9), M4.rotY(0.15)));
-      r.drawModel(this.models.arm, m, L, 0, 0);
+      r.drawModel(this.models.armFor(this.settings.pcolor), m, L, 0, 0);
       return;
     }
     const model = this.itemModels.get(st.id);
@@ -1134,19 +1491,30 @@ class Game {
     r.drawModel(model, m, L, 0, emis);
   }
   drawPlayerModel(r, cam) {
-    const p = this.player, M = this.models;
-    const L = lightAt(this, p.x, p.y + 1, p.z);
-    const base = M4.mul(M4.trans(p.x - cam.x, p.y - cam.y, p.z - cam.z), M4.rotY(p.yaw));
-    const sp = Math.hypot(p.vx, p.vz), sw = Math.sin(p.bob * Math.PI) * Math.min(1, sp / 4) * 0.9;
-    const hurt = p.hurtT > 0.3 ? 1 : 0;
-    r.drawModel(M.pBody, M4.mul(base, M4.trans(0, 1.1, 0)), L, hurt, 0);
-    r.drawModel(M.pHead, M4.mul(base, M4.mul(M4.trans(0, 1.48, 0), M4.mul(M4.rotX(p.pitch * 0.8), M4.trans(0, 0, 0)))), L, hurt, 0);
-    r.drawModel(M.pArm, M4.mul(base, M4.mul(M4.trans(-0.36, 1.46, 0), M4.rotX(sw - Math.sin(Math.min(1, this.swing) * Math.PI) * 1.2))), L, hurt, 0);
-    r.drawModel(M.pArm, M4.mul(base, M4.mul(M4.trans(0.36, 1.46, 0), M4.rotX(-sw))), L, hurt, 0);
-    r.drawModel(M.pLeg, M4.mul(base, M4.mul(M4.trans(-0.13, 0.72, 0), M4.rotX(-sw))), L, hurt, 0);
-    r.drawModel(M.pLeg, M4.mul(base, M4.mul(M4.trans(0.13, 0.72, 0), M4.rotX(sw))), L, hurt, 0);
-    if (this.inv.has(I.jetpack) && this.mode === 'survival') r.drawModel(M.pPack, M4.mul(base, M4.trans(0, 1.1, 0)), L, 0, 0);
-    if (p.gliding) { if (!M.canopy) M.canopy = new ModelBuilder().box(-1.4, 0, -0.6, 1.4, 0.08, 0.6, -1, [0.3, 0.75, 1]).box(-1.4, -0.06, -0.6, -1.0, 0.0, 0.6, -1, [1, 0.45, 0.6]).box(1.0, -0.06, -0.6, 1.4, 0.0, 0.6, -1, [1, 0.45, 0.6]).build(r); r.drawModel(M.canopy, M4.mul(base, M4.trans(0, 2.6, 0)), L, 0, 0); }
+    const p = this.player;
+    this.drawFigure(r, cam, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, bob: p.bob, speed: Math.hypot(p.vx, p.vz), swing: this.swing, hurt: p.hurtT > 0.3 ? 1 : 0, glide: p.gliding, jet: this.inv.has(I.jetpack) && this.mode === 'survival', sneak: p.sneak, pal: this.settings.pcolor, held: 0 });
+  }
+  // Spielerfigur (eigene in der Außenansicht und Mitspieler)
+  drawFigure(r, cam, f) {
+    const M = this.models, F = M.figure(f.pal);
+    const L = lightAt(this, f.x, f.y + 1, f.z);
+    const base = M4.mul(M4.trans(f.x - cam.x, f.y - cam.y - (f.sneak ? 0.2 : 0), f.z - cam.z), M4.rotY(f.yaw));
+    const sw = Math.sin(f.bob * Math.PI) * Math.min(1, f.speed / 4) * 0.9;
+    const hurt = f.hurt;
+    r.drawModel(F.body, M4.mul(base, M4.mul(M4.trans(0, 1.1, 0), M4.rotX(f.sneak ? 0.35 : 0))), L, hurt, 0);
+    r.drawModel(F.head, M4.mul(base, M4.mul(M4.trans(0, 1.48, f.sneak ? -0.12 : 0), M4.rotX(f.pitch * 0.8))), L, hurt, 0);
+    r.drawModel(F.arm, M4.mul(base, M4.mul(M4.trans(-0.36, 1.46, 0), M4.rotX(sw - Math.sin(Math.min(1, f.swing) * Math.PI) * 1.2))), L, hurt, 0);
+    r.drawModel(F.arm, M4.mul(base, M4.mul(M4.trans(0.36, 1.46, 0), M4.rotX(-sw))), L, hurt, 0);
+    r.drawModel(F.leg, M4.mul(base, M4.mul(M4.trans(-0.13, 0.72, 0), M4.rotX(-sw))), L, hurt, 0);
+    r.drawModel(F.leg, M4.mul(base, M4.mul(M4.trans(0.13, 0.72, 0), M4.rotX(sw))), L, hurt, 0);
+    if (f.jet) r.drawModel(M.pPack, M4.mul(base, M4.trans(0, 1.1, 0)), L, 0, 0);
+    if (f.held && S.ITEMS[f.held]) {
+      const model = this.itemModels.get(f.held), blk = model.kind === 'block';
+      const sc = blk ? 0.22 : 0.36;
+      const hand = M4.mul(base, M4.mul(M4.trans(-0.36, 1.46, 0), M4.mul(M4.rotX(sw - Math.sin(Math.min(1, f.swing) * Math.PI) * 1.2), M4.mul(M4.trans(0, -0.68, -0.14), M4.mul(M4.rotY(blk ? 0.6 : -1.57), M4.scale(sc, sc, sc))))));
+      r.drawModel(model, hand, L, 0, 0);
+    }
+    if (f.glide) { if (!M.canopy) M.canopy = new ModelBuilder().box(-1.4, 0, -0.6, 1.4, 0.08, 0.6, -1, [0.3, 0.75, 1]).box(-1.4, -0.06, -0.6, -1.0, 0.0, 0.6, -1, [1, 0.45, 0.6]).box(1.0, -0.06, -0.6, 1.4, 0.0, 0.6, -1, [1, 0.45, 0.6]).build(r); r.drawModel(M.canopy, M4.mul(base, M4.trans(0, 2.6, 0)), L, 0, 0); }
   }
   updateDebug() {
     const p = this.player, w = this.world;

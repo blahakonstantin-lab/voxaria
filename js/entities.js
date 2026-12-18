@@ -117,7 +117,8 @@ function lightAt(game, x, y, z) {
   const sc = game.env.skyLightCol;
   const r = br((L >> 4) & 15) * 1.15, g = br((L >> 8) & 15) * 1.15, b = br((L >> 12) & 15) * 1.15;
   const m = game.env.minLight + 0.04;
-  return [Math.max(sky * sc[0], r) + m, Math.max(sky * sc[1], g) + m, Math.max(sky * sc[2], b) + m];
+  // klassisch zusammengesetzt + Rohwerte (Himmel, R, G, B) fürs Shader-Paket
+  return [Math.max(sky * sc[0], r) + m, Math.max(sky * sc[1], g) + m, Math.max(sky * sc[2], b) + m, (L & 15) / 15, ((L >> 4) & 15) / 15, ((L >> 8) & 15) / 15, ((L >> 12) & 15) / 15];
 }
 
 // ---------- Partikel ----------
@@ -319,24 +320,46 @@ function buildMobModels(r) {
   M.rGlow = new ModelBuilder().box(-0.12, 0.14, -0.7, 0.12, 0.17, -0.45, -1, [0.4, 1, 1]).box(-0.25, 0.14, -0.2, -0.08, 0.17, 0.0, -1, [0.4, 1, 1]).box(0.08, 0.14, -0.2, 0.25, 0.17, 0.0, -1, [0.4, 1, 1])
     .box(-0.42, -0.02, -1.26, -0.28, 0.06, -1.2, -1, [1, 1, 1]).box(0.28, -0.02, -1.26, 0.42, 0.06, -1.2, -1, [1, 1, 1]).build(r);
   // Hand (Arm) – Ärmel der Abenteurerjacke
-  const skin = [0.96, 0.76, 0.62], jacket = [0.96, 0.46, 0.2], jacketD = [0.8, 0.34, 0.14], scarf = [0.12, 0.74, 0.7], pants = [0.45, 0.42, 0.3], boots = [0.3, 0.2, 0.14], hat = [0.13, 0.55, 0.62];
-  M.arm = new ModelBuilder().box(-0.085, -0.085, -0.5, 0.085, 0.085, -0.36, -1, skin).box(-0.1, -0.1, -0.37, 0.1, 0.1, 0.12, -1, jacket).box(-0.105, -0.105, -0.4, 0.105, 0.105, -0.34, -1, jacketD).build(r);
-  // Spielerfigur (für Drittperson): Abenteurerin mit Mütze und Fliegerbrille
-  M.pHead = new ModelBuilder().box(-0.25, 0, -0.25, 0.25, 0.5, 0.25, -1, skin)
+  const skin = [0.96, 0.76, 0.62];
+  M.arms = [];
+  M.armFor = i => { i = ((i | 0) % 8 + 8) % 8; const pl = FIGURE_PALS[i]; return M.arms[i] || (M.arms[i] = new ModelBuilder().box(-0.085, -0.085, -0.5, 0.085, 0.085, -0.36, -1, skin).box(-0.1, -0.1, -0.37, 0.1, 0.1, 0.12, -1, pl[0]).box(-0.105, -0.105, -0.4, 0.105, 0.105, -0.34, -1, pl[1]).build(r)); };
+  M.arm = M.armFor(0);
+  // Spielerfigur (für Drittperson und Mitspieler): Abenteurerin mit Mütze und Fliegerbrille – 8 Farben
+  M.figures = [];
+  M.figure = i => { i = ((i | 0) % 8 + 8) % 8; return M.figures[i] || (M.figures[i] = buildFigure(r, FIGURE_PALS[i])); };
+  const f0 = M.figure(0);
+  M.pHead = f0.head; M.pBody = f0.body; M.pArm = f0.arm; M.pLeg = f0.leg;
+  M.pPack = new ModelBuilder().box(-0.2, -0.3, 0.13, -0.03, 0.25, 0.32, -1, [0.75, 0.27, 0.23]).box(0.03, -0.3, 0.13, 0.2, 0.25, 0.32, -1, [0.75, 0.27, 0.23])
+    .box(-0.18, -0.38, 0.15, -0.05, -0.3, 0.3, -1, [0.3, 0.3, 0.34]).box(0.05, -0.38, 0.15, 0.18, -0.3, 0.3, -1, [0.3, 0.3, 0.34]).build(r);
+  return M;
+}
+// Farben der Spielerfiguren: Jacke, dunkle Jacke, Mütze, Schal
+const FIGURE_PALS = [
+  [[0.96, 0.46, 0.2], [0.8, 0.34, 0.14], [0.13, 0.55, 0.62], [0.12, 0.74, 0.7]],
+  [[0.25, 0.45, 0.95], [0.16, 0.3, 0.72], [0.95, 0.8, 0.2], [0.95, 0.85, 0.3]],
+  [[0.3, 0.72, 0.3], [0.2, 0.52, 0.2], [0.55, 0.3, 0.16], [0.95, 0.9, 0.5]],
+  [[0.6, 0.36, 0.86], [0.44, 0.24, 0.66], [0.95, 0.5, 0.72], [0.98, 0.75, 0.9]],
+  [[0.86, 0.2, 0.22], [0.62, 0.12, 0.14], [0.2, 0.2, 0.25], [0.95, 0.95, 0.95]],
+  [[0.95, 0.78, 0.18], [0.78, 0.6, 0.1], [0.25, 0.5, 0.95], [0.3, 0.75, 1.0]],
+  [[0.98, 0.5, 0.7], [0.82, 0.34, 0.54], [0.5, 0.9, 0.8], [1.0, 1.0, 1.0]],
+  [[0.86, 0.88, 0.92], [0.66, 0.68, 0.74], [0.9, 0.3, 0.2], [0.2, 0.6, 0.95]],
+];
+function buildFigure(r, pal) {
+  const skin = [0.96, 0.76, 0.62], jacket = pal[0], jacketD = pal[1], hat = pal[2], scarf = pal[3], pants = [0.45, 0.42, 0.3], boots = [0.3, 0.2, 0.14];
+  const F = {};
+  F.head = new ModelBuilder().box(-0.25, 0, -0.25, 0.25, 0.5, 0.25, -1, skin)
     .box(-0.27, 0.3, -0.27, 0.27, 0.56, 0.27, -1, hat).box(-0.08, 0.56, -0.08, 0.08, 0.7, 0.08, -1, [1, 0.85, 0.3])
     .box(-0.28, 0.34, -0.28, 0.28, 0.4, 0.28, -1, [0.18, 0.14, 0.12])
     .box(-0.2, 0.33, -0.3, -0.04, 0.45, -0.27, -1, [1, 0.82, 0.25]).box(0.04, 0.33, -0.3, 0.2, 0.45, -0.27, -1, [1, 0.82, 0.25])
     .box(-0.15, 0.17, -0.26, -0.07, 0.25, -0.25, -1, [0.1, 0.1, 0.15]).box(0.07, 0.17, -0.26, 0.15, 0.25, -0.25, -1, [0.1, 0.1, 0.15])
     .box(-0.08, 0.07, -0.26, 0.08, 0.1, -0.25, -1, [0.75, 0.42, 0.38]).build(r);
-  M.pBody = new ModelBuilder().box(-0.25, -0.38, -0.13, 0.25, 0.38, 0.13, -1, jacket)
+  F.body = new ModelBuilder().box(-0.25, -0.38, -0.13, 0.25, 0.38, 0.13, -1, jacket)
     .box(-0.27, 0.24, -0.15, 0.27, 0.38, 0.15, -1, scarf).box(-0.1, -0.05, -0.16, 0.0, 0.24, -0.13, -1, scarf)
     .box(-0.26, -0.3, -0.14, 0.26, -0.22, 0.14, -1, [0.3, 0.2, 0.12]).box(-0.04, -0.31, -0.15, 0.04, -0.21, -0.14, -1, [1, 0.85, 0.3])
     .box(-0.01, -0.22, -0.14, 0.01, 0.24, -0.13, -1, jacketD).build(r);
-  M.pArm = new ModelBuilder().box(-0.1, -0.7, -0.1, 0.1, -0.55, 0.1, -1, skin).box(-0.12, -0.56, -0.12, 0.12, 0.01, 0.12, -1, jacket).box(-0.125, -0.58, -0.125, 0.125, -0.52, 0.125, -1, jacketD).build(r);
-  M.pLeg = new ModelBuilder().box(-0.12, -0.6, -0.12, 0.12, 0, 0.12, -1, pants).box(-0.13, -0.72, -0.15, 0.13, -0.56, 0.13, -1, boots).build(r);
-  M.pPack = new ModelBuilder().box(-0.2, -0.3, 0.13, -0.03, 0.25, 0.32, -1, [0.75, 0.27, 0.23]).box(0.03, -0.3, 0.13, 0.2, 0.25, 0.32, -1, [0.75, 0.27, 0.23])
-    .box(-0.18, -0.38, 0.15, -0.05, -0.3, 0.3, -1, [0.3, 0.3, 0.34]).box(0.05, -0.38, 0.15, 0.18, -0.3, 0.3, -1, [0.3, 0.3, 0.34]).build(r);
-  return M;
+  F.arm = new ModelBuilder().box(-0.1, -0.7, -0.1, 0.1, -0.55, 0.1, -1, skin).box(-0.12, -0.56, -0.12, 0.12, 0.01, 0.12, -1, jacket).box(-0.125, -0.58, -0.125, 0.125, -0.52, 0.125, -1, jacketD).build(r);
+  F.leg = new ModelBuilder().box(-0.12, -0.6, -0.12, 0.12, 0, 0.12, -1, pants).box(-0.13, -0.72, -0.15, 0.13, -0.56, 0.13, -1, boots).build(r);
+  return F;
 }
 
 // ---------- Objekte ----------
@@ -399,8 +422,16 @@ class Entities {
   }
 
   // --- Schaden an Kreaturen ---
-  hurt(e, dmg, fromX, fromZ, kb) {
+  hurt(e, dmg, fromX, fromZ, kb, remoteKiller) {
     if (e.dead || e.hurtT > 0.35) return false;
+    if (e.remote) {
+      // Kreatur des Gastgebers: Treffer melden, hier nur Rückmeldung zeigen
+      const g = this.game;
+      if (g.net && g.net.isClient) g.net.hitMob(e, dmg, fromX, fromZ, kb);
+      e.hurtT = 0.5; e.lastHitMe = g.time;
+      g.audio.play(e.type === 'flausch' ? 'flausch_hurt' : e.type === 'schattling' ? 'schattling_hurt' : 'rochen', e);
+      return true;
+    }
     e.hp -= dmg; e.hurtT = 0.5;
     const dx = e.x - fromX, dz = e.z - fromZ, l = Math.hypot(dx, dz) || 1;
     const k = kb === undefined ? 6 : kb;
@@ -409,18 +440,75 @@ class Entities {
     if (e.type === 'flausch') { a.play('flausch_hurt', e); e.flee = 5; }
     else if (e.type === 'schattling') a.play('schattling_hurt', e);
     else if (e.type === 'rochen') { a.play('rochen', e); e.flee = 6; }
-    if (e.hp <= 0) this.kill(e);
+    if (e.hp <= 0) this.kill(e, !!remoteKiller);
     return true;
   }
-  kill(e) {
+  kill(e, noDrop) {
     e.dead = true;
     const g = this.game;
+    if (g.net) g.net.onMobKilled(e);
     g.audio.play('poof', e);
     const col = e.type === 'schattling' ? [0.3, 0.15, 0.4, 1] : e.type === 'rochen' ? [0.7, 0.9, 1, 1] : [1, 1, 1, 1];
     for (let i = 0; i < 24; i++) g.parts.emit({ x: e.x + (Math.random() - 0.5) * e.w, y: e.y + Math.random() * e.h, z: e.z + (Math.random() - 0.5) * e.w, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 3, life: 0.8 + Math.random() * 0.6, size: 0.35, size1: 0.05, col, drag: 2 });
+    if (noDrop) return;
     if (e.type === 'flausch') this.dropItem(e.x, e.y + 0.5, e.z, I.fluff, 1 + (Math.random() < 0.5 ? 1 : 0));
     if (e.type === 'schattling') this.dropItem(e.x, e.y + 0.8, e.z, I.shadow, 1 + (Math.random() < 0.3 ? 1 : 0));
     if (e.type === 'rochen') this.dropItem(e.x, e.y, e.z, I.feather, 1 + ((Math.random() * 3) | 0));
+  }
+
+  // --- Mehrspieler: Kreaturen des Gastgebers nachbilden ---
+  syncGhosts(arr) {
+    const g = this.game, M = g.models;
+    if (!this.ghosts) this.ghosts = new Map();
+    const seen = new Set();
+    for (let i = 0; i + 6 < arr.length && i < 7 * 40; i += 7) {
+      const id = arr[i], code = arr[i + 1], x = arr[i + 2] / 10, y = arr[i + 3] / 10, z = arr[i + 4] / 10, yaw = arr[i + 5] / 100, fl = arr[i + 6];
+      if (![id, code, x, y, z, yaw, fl].every(v => typeof v === 'number' && isFinite(v)) || Math.abs(x) > 3e7 || Math.abs(z) > 3e7 || Math.abs(y) > 1000) continue;
+      const type = ['flausch', 'schattling', 'rochen'][code & 3];
+      if (!type) continue;
+      seen.add(id);
+      let e = this.ghosts.get(id);
+      if (fl & 4) { // gerade besiegt
+        if (e && !e.dead) { this.ghosts.delete(id); this.kill(e, !(g.time - (e.lastHitMe || -99) < 1.5)); }
+        continue;
+      }
+      if (!e || e.dead) {
+        e = this.spawnMob(type, x, y, z);
+        e.remote = true; e.rid = id; e.yaw = yaw;
+        if (type === 'flausch') e.color = M.flauschColors[(code >> 2) % M.flauschColors.length];
+        this.ghosts.set(id, e);
+      }
+      e.tx = x; e.ty = y; e.tz = z; e.tyaw = yaw;
+      e.onGround = !!(fl & 2);
+      if (fl & 1) e.hurtT = Math.max(e.hurtT, 0.3);
+    }
+    for (const [id, e] of this.ghosts) if (!seen.has(id)) { this.ghosts.delete(id); e.dead = true; }
+  }
+  updGhost(e, dt) {
+    const k = Math.min(1, dt * 8);
+    const ox = e.x, oz = e.z;
+    if ((e.tx - e.x) ** 2 + (e.tz - e.z) ** 2 > 100) { e.x = e.tx; e.y = e.ty; e.z = e.tz; }
+    else { e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k; e.z += (e.tz - e.z) * k; }
+    if (dt > 0) { e.vx = (e.x - ox) / dt; e.vz = (e.z - oz) / dt; }
+    let d = e.tyaw - e.yaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; e.yaw += d * k;
+    if (e.type === 'schattling' && Math.random() < dt * 3) this.game.parts.emit({ x: e.x + (Math.random() - 0.5) * 0.5, y: e.y + Math.random() * 1.8, z: e.z + (Math.random() - 0.5) * 0.5, vy: 0.4, life: 1.2, size: 0.12, size1: 0.02, col: [0.8, 0.3, 1, 1], flags: 1, drag: 1 });
+  }
+  // nächster Spieler (auch Mitspieler, wenn wir Gastgeber sind)
+  target(e) {
+    const g = this.game, p = g.player;
+    let best = p.dead ? null : p, bd = best ? (p.x - e.x) ** 2 + (p.z - e.z) ** 2 : Infinity;
+    if (g.net && g.net.isHost) for (const R of g.net.remotes()) {
+      if (R.anim & 32) continue;
+      const d = (R.x - e.x) ** 2 + (R.z - e.z) ** 2;
+      if (d < bd) { bd = d; best = R; }
+    }
+    return best;
+  }
+  nearestD2(x, z) {
+    const g = this.game, p = g.player;
+    let bd = (p.x - x) ** 2 + (p.z - z) ** 2;
+    if (g.net && g.net.isHost) for (const R of g.net.remotes()) bd = Math.min(bd, (R.x - x) ** 2 + (R.z - z) ** 2);
+    return bd;
   }
 
   // --- Strahl gegen Kreaturen ---
@@ -438,6 +526,7 @@ class Entities {
   // --- Spawnen ---
   spawner(dt) {
     const g = this.game, p = g.player, w = this.world;
+    if (g.net && g.net.isClient) return;
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
     this.spawnT = 0.7;
@@ -482,7 +571,9 @@ class Entities {
       if (e.dead) continue;
       e.age += dt;
       if (e.hurtT > 0) e.hurtT -= dt;
-      const dxp = e.x - p.x, dzp = e.z - p.z, d2 = dxp * dxp + dzp * dzp;
+      if (e.remote) { this.updGhost(e, dt); continue; }
+      const isMob = e.type === 'flausch' || e.type === 'schattling' || e.type === 'rochen';
+      const d2 = isMob ? this.nearestD2(e.x, e.z) : (e.x - p.x) ** 2 + (e.z - p.z) ** 2;
       if (!w.isReady(Math.floor(e.x), Math.floor(e.z))) { if (d2 > 140 * 140) e.dead = true; continue; }
       switch (e.type) {
         case 'item': this.updItem(e, dt); break;
@@ -493,7 +584,7 @@ class Entities {
         case 'schattling': this.updSchattling(e, dt); break;
         case 'rochen': this.updRochen(e, dt); break;
       }
-      if ((e.type === 'flausch' || e.type === 'schattling' || e.type === 'rochen') && d2 > 80 * 80) e.dead = true;
+      if (isMob && d2 > 80 * 80) e.dead = true;
       if (e.y < -20) e.dead = true;
     }
     if (this.list.some(e => e.dead)) this.list = this.list.filter(e => !e.dead);
@@ -534,7 +625,7 @@ class Entities {
     e.fuse -= dt;
     const g = this.game;
     if (Math.random() < dt * 30) g.parts.emit({ x: e.x + (Math.random() - 0.5) * 0.3, y: e.y + 1.05, z: e.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5), vy: 2 + Math.random() * 2, vz: (Math.random() - 0.5), life: 0.4, size: 0.12, size1: 0.02, col: [1, 0.7, 0.3, 1], flags: 1, grav: 4 });
-    if (e.fuse <= 0) { e.dead = true; g.explode(e.x, e.y + 0.5, e.z, 4.2, { source: 'bomb' }); }
+    if (e.fuse <= 0) { e.dead = true; if (!e.ghost) g.explode(e.x, e.y + 0.5, e.z, 4.2, { source: 'bomb' }); }
   }
   updFall(e, dt) {
     this._gravity(e, dt, 26, 0);
@@ -582,7 +673,7 @@ class Entities {
     return false;
   }
   updFlausch(e, dt) {
-    const g = this.game, p = g.player;
+    const g = this.game, p = this.target(e) || g.player;
     this._gravity(e, dt, 26, e.onGround ? 0 : 0.3);
     if (e.inWater) e.vy += 34 * dt;
     e.wanderT -= dt; e.flee -= dt;
@@ -603,7 +694,7 @@ class Entities {
     if (e.sndT < 0) { e.sndT = 5 + Math.random() * 12; g.audio.play('flausch', e, 0.6); }
   }
   updSchattling(e, dt) {
-    const g = this.game, p = g.player, w = this.world;
+    const g = this.game, w = this.world, p = this.target(e) || g.player;
     this._gravity(e, dt, 26, 0);
     if (e.inWater) e.vy += 30 * dt;
     // Sonnenlicht schadet
@@ -626,7 +717,8 @@ class Entities {
     e.attackT -= dt;
     if (hunting && dist < 1.3 && Math.abs(p.y - e.y) < 1.8 && e.attackT <= 0) {
       e.attackT = 1.0;
-      p.damage(3, 'Schattling', e.x, e.z);
+      if (p === g.player) p.damage(3, 'Schattling', e.x, e.z);
+      else if (g.net) g.net.damagePeer(p.u, 3, 'Schattling', e.x, e.z);
     }
     e.sndT -= dt;
     if (e.sndT < 0) { e.sndT = 4 + Math.random() * 8; g.audio.play('schattling', e, 0.8); }

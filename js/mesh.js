@@ -103,7 +103,9 @@ function VoxMesh(S) {
         if (CULL[nb]) continue;
         if (nb === b && CULLSAME[b]) continue;
       }
+      EXTRA = LIQ[nb] === 1 ? 1 : 0; // Fläche unter Wasser (Lichtmuster)
       face(buf, p, x, y, z, b, f, fl, 16, false);
+      EXTRA = 0;
     }
   }
 

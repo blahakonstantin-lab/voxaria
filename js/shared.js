@@ -274,6 +274,10 @@ function VoxShared() {
   item(293, 'blaster', 'Plasmawerfer', { cat: 'werkzeug', stack: 1, use: 'blaster' });
   item(294, 'glider', 'Gleitschirm', { cat: 'werkzeug', stack: 1, use: 'glider' });
   item(295, 'wand', 'Baustab', { cat: 'werkzeug', stack: 1, use: 'wand' });
+  // nur mit Entwicklercode
+  item(296, 'thunder_staff', 'Blitzstab', { cat: 'werkzeug', stack: 1, use: 'thunder', dev: true });
+  item(297, 'shaper', 'Weltenformer', { cat: 'werkzeug', stack: 1, use: 'shaper', dev: true });
+  item(298, 'crater_staff', 'Kraterstab', { cat: 'werkzeug', stack: 1, use: 'crater', dev: true });
 
   return {
     CW, CH, CA, CV, SEA, NSEC, ihash, hrand, rng, makeSimplex,

@@ -170,11 +170,12 @@ function dropsFor(bid, stack, rnd) {
 const PALETTE_CATS = [
   ['natur', 'Natur'], ['bau', 'Bauen'], ['licht', 'Licht'], ['deko', 'Deko'], ['spezial', 'Spezial'], ['werkzeug', 'Werkzeuge'], ['material', 'Material'],
 ];
-function paletteItems(cat, q) {
+function paletteItems(cat, q, dev) {
   const out = [];
   q = (q || '').trim().toLowerCase();
   for (const it of ITEMS) {
     if (!it || it.hidden) continue;
+    if (it.dev && !dev) continue;
     if (it.id === B.water || it.id === B.lava) { if (cat !== 'natur' && !q) continue; }
     if (q) { if (!it.name.toLowerCase().includes(q)) continue; }
     else {

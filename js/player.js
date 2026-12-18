@@ -54,6 +54,20 @@ class Player {
     if (fz <= 0.1 || this.sneak) this.sprint = false;
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wx = -sy * fz + cy * fx, wz = -cy * fz - sy * fx;
+    const dv = g.dev ? g.devOpts : null, spMul = dv ? dv.speed || 1 : 1;
+    // Entwickler: Geistermodus – frei durch alles hindurch fliegen
+    if (dv && dv.ghost) {
+      const sp = (this.sprint || inp.sprint ? 32 : 14) * spMul;
+      this.vx += (wx * sp - this.vx) * Math.min(1, 9 * dt);
+      this.vz += (wz * sp - this.vz) * Math.min(1, 9 * dt);
+      const ty = (inp.jump ? sp * 0.75 : 0) - (inp.sneak ? sp * 0.75 : 0);
+      this.vy += (ty - this.vy) * Math.min(1, 9 * dt);
+      this.x += this.vx * dt; this.y = Math.max(-30, Math.min(CH + 60, this.y + this.vy * dt)); this.z += this.vz * dt;
+      this.onGround = false; this.flying = true; this.fallTop = this.y; this.air = 10; this.burnT = 0; this.hook = null;
+      this.jetting = false; this.gliding = false; this.sneak = false;
+      g.audio.loop('jet', 0); g.audio.loop('wind', Math.hypot(this.vx, this.vz) > 15 ? 0.3 : 0);
+      return;
+    }
     // Fliegen umschalten (Doppelleertaste im Kreativmodus)
     if (inp.jumpPressed) {
       if (creative && this.spaceTapT >= 0 && g.time - this.spaceTapT < 0.3) { this.flying = !this.flying; this.vy = 0; this.spaceTapT = -1; }
@@ -66,7 +80,7 @@ class Player {
     const vyBefore = this.vy;
     let stepH = 0;
     if (this.flying) {
-      const sp = this.sprint ? 24 : 11;
+      const sp = (this.sprint ? 24 : 11) * spMul;
       this.vx += (wx * sp - this.vx) * Math.min(1, 9 * dt);
       this.vz += (wz * sp - this.vz) * Math.min(1, 9 * dt);
       const ty = (inp.jump ? sp * 0.75 : 0) - (inp.sneak ? sp * 0.75 : 0);
@@ -83,7 +97,7 @@ class Player {
     } else {
       const ub = this.onGround ? this.blockUnder() : 0;
       const slip = ub === B.ice || ub === B.packed_ice;
-      let sp = this.sneak ? 1.7 : this.sprint ? 6.4 : 4.5;
+      let sp = (this.sneak ? 1.7 : this.sprint ? 6.4 : 4.5) * spMul;
       if (this.boostT > 0) sp = Math.max(sp, 6);
       const acc = this.onGround ? (slip ? 1.6 : 16) : (this.boostT > 0 ? 0.6 : 3.2);
       const tx = wx * sp, tz = wz * sp;
@@ -96,7 +110,8 @@ class Player {
       this.vy -= 28 * dt;
       // Springen
       if (inp.jump && this.onGround && g.time - this.lastJump > 0.25) {
-        this.vy = 8.7; this.lastJump = g.time; this.onGround = false; this.airJumpReady = false;
+        this.vy = dv && dv.jump ? 17 : 8.7; this.lastJump = g.time; this.onGround = false; this.airJumpReady = false;
+        if (dv && dv.jump) this.safeFall = true;
         if (this.sprint) { this.vx += -sy * 1.6; this.vz += -cy * 1.6; }
         g.audio.play('jump', null, 0.5);
       }
@@ -217,6 +232,7 @@ class Player {
   damage(n, cause, fx, fz, env) {
     const g = this.game;
     if (this.dead || g.mode === 'creative' || n <= 0) return;
+    if (g.dev && g.devOpts.god) return;
     if (this.invul > 0 && !env) return;
     this.hp -= n; this.hurtT = 0.6; this.regenT = 0;
     if (!env) this.invul = 0.5;

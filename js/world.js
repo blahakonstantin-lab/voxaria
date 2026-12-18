@@ -484,6 +484,7 @@ class World {
     const ver = ++ch.ver[s];
     const pb = new Uint8Array(5832), pl = new Uint16Array(5832);
     this.buildPad(ch, s, pb, pl);
+    if (this.xray && typeof xrayPad === 'function') xrayPad(pb, pl);
     if (now) {
       const r = MESH.meshSection(pb, pl);
       this._applyMesh(ch, s, ver, r.solid, r.trans);
@@ -532,6 +533,27 @@ class World {
         pb[p + 17] = cE.blocks[src]; pl[p + 17] = cE.light[src];
       }
     }
+  }
+
+  // Röntgenblick an/aus: alle geladenen Abschnitte neu bauen
+  setXray(on) {
+    on = !!on;
+    if (this.xray === on) return;
+    this.xray = on;
+    for (const ch of this.chunks.values()) if (ch.state >= ST_LIT) ch.dirty = (1 << NSEC) - 1;
+  }
+  // Änderung von einem anderen Spieler: sofort, oder vormerken, falls der Chunk noch nicht geladen ist
+  applyEdit(x, y, z, id) {
+    if (y < 0 || y >= CH || id < 0 || id > 255 || !BLOCKS[id]) return false;
+    const k = World.key(x >> 4, z >> 4), ch = this.chunks.get(k);
+    if (ch && ch.state >= ST_LIT) return this.setBlock(x, y, z, id);
+    const i = (x & 15) | ((z & 15) << 4) | (y << 8);
+    if (ch && ch.state >= ST_GEN && ch.blocks) { ch.blocks[i] = id; this._updateSkyTop(ch, i); }
+    let m = this.mods.get(k);
+    if (!m) { m = new Map(); this.mods.set(k, m); }
+    m.set(i, id);
+    this.modsDirty = true;
+    return true;
   }
 
   // ---------- Blockänderungen ----------

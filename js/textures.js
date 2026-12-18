@@ -371,6 +371,10 @@ function VoxTextures(S) {
   ICONS.glider = (() => { const t = canvas(); poly(t, [[1, 8], [8, 2], [15, 8], [8, 6]], [80, 200, 255]); line(t, 8, 6, 8, 13, [120, 90, 60], 1); poly(t, [[3, 8], [8, 4], [8, 6]], [255, 120, 160]); return finish(t); })();
   ICONS.wand = (() => { const t = canvas(); line(t, 3, 13, 10, 6, [140, 100, 60], 1); poly(t, [[11, 1], [12, 4], [15, 5], [12, 6], [11, 9], [10, 6], [7, 5], [10, 4]], [255, 220, 80]); return finish(t); })();
 
+  ICONS.thunder_staff = (() => { const t = canvas(); line(t, 3, 14, 9, 8, [90, 70, 130], 1); poly(t, [[10, 0], [15, 0], [11, 5], [14, 5], [7, 12], [9, 7], [6, 7]], [255, 236, 90]); t.px(12, 1, [255, 255, 220]); return finish(t, [70, 50, 20]); })();
+  ICONS.shaper = (() => { const t = canvas(); line(t, 3, 14, 9, 8, [120, 90, 60], 1); disc(t, 11, 5, 4, [90, 200, 110]); disc(t, 10, 4, 2, [170, 250, 170]); t.rect(9, 7, 5, 2, [130, 90, 50]); return finish(t, [20, 60, 30]); })();
+  ICONS.crater_staff = (() => { const t = canvas(); line(t, 3, 14, 9, 8, [80, 80, 90], 1); disc(t, 11, 5, 4, [255, 110, 40]); disc(t, 11, 5, 2.2, [255, 220, 90]); t.px(14, 1, [255, 200, 80]); t.px(8, 1, [255, 160, 60]); return finish(t, [90, 30, 10]); })();
+
   function iconFor(id) {
     const it = S.ITEMS[id];
     if (!it) return null;

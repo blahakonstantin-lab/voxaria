@@ -176,6 +176,34 @@ class VoxAudio {
       case 'select': this._tone(out, t, 0.03, 'sine', 1500, 0, 0.04); break;
       case 'ignite': this._noise(out, t, 0.25, 'bandpass', 2500, 5000, 3, 0.4); this._tone(out, t, 0.25, 'sine', 600, 1800, 0.1); break;
       case 'glide': this._noise(out, t, 0.5, 'bandpass', 600, 900, 1, 0.3, 0.1); break;
+      // ---- Natur ----
+      case 'bird': {
+        const kind = (Math.random() * 4) | 0, b = 0.85 + Math.random() * 0.3;
+        if (kind === 0) { const n = 2 + ((Math.random() * 4) | 0); for (let i = 0; i < n; i++) this._tone(out, t + i * 0.11, 0.07, 'sine', 3000 * b, 4300 * b, 0.07, 0.008); }
+        else if (kind === 1) { for (let i = 0; i < 7; i++) this._tone(out, t + i * 0.065, 0.05, 'sine', (4600 - i * 190) * b, (4100 - i * 190) * b, 0.05, 0.005); }
+        else if (kind === 2) { this._tone(out, t, 0.22, 'sine', 2100 * b, 2900 * b, 0.07, 0.03); this._tone(out, t + 0.28, 0.3, 'sine', 2700 * b, 1900 * b, 0.07, 0.03); }
+        else { for (let i = 0; i < 3; i++) { this._tone(out, t + i * 0.18, 0.12, 'sine', 3600 * b, 2500 * b, 0.06, 0.01); this._tone(out, t + i * 0.18 + 0.05, 0.05, 'sine', 5200 * b, 4800 * b, 0.03, 0.005); } }
+        break;
+      }
+      case 'cricket': {
+        const f = 4300 + Math.random() * 500, n = 2 + ((Math.random() * 3) | 0);
+        for (let k = 0; k < n; k++) for (let i = 0; i < 3; i++) this._tone(out, t + k * 0.32 + i * 0.045, 0.03, 'sine', f, f * 0.98, 0.035, 0.004);
+        break;
+      }
+      case 'owl': {
+        const f = 330 + Math.random() * 40;
+        this._tone(out, t, 0.45, 'sine', f, f * 0.93, 0.18, 0.12);
+        this._tone(out, t + 0.62, 0.7, 'sine', f * 1.02, f * 0.9, 0.16, 0.15);
+        const r = ctx.createGain(); r.gain.value = 0.4; out.connect(r); r.connect(this.rev);
+        break;
+      }
+      case 'drip': {
+        const f = 1300 + Math.random() * 1500;
+        this._tone(out, t, 0.12, 'sine', f, f * 0.55, 0.12, 0.002);
+        const r = ctx.createGain(); r.gain.value = 1.2; out.connect(r); r.connect(this.rev);
+        break;
+      }
+      case 'bubble': this._tone(out, t, 0.09, 'sine', 160 + Math.random() * 120, 420, 0.25, 0.01); break;
     }
   }
   // ---- Dauergeräusche ----
@@ -192,6 +220,8 @@ class VoxAudio {
       else if (name === 'wind') { f.type = 'lowpass'; f.frequency.value = 380; }
       else if (name === 'jet') { f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.7; }
       else if (name === 'lava') { f.type = 'lowpass'; f.frequency.value = 250; }
+      else if (name === 'waves') { f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 0.4; }
+      else if (name === 'gust') { f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.6; }
       else { f.type = 'lowpass'; f.frequency.value = 1000; }
       s.connect(f); f.connect(g); g.connect(this.sfx);
       s.start();
@@ -199,6 +229,9 @@ class VoxAudio {
     }
     L.g.gain.setTargetAtTime(Math.max(0, level), this.ctx.currentTime, 0.15);
   }
+  // Filter eines Dauergeräuschs sanft verschieben (z. B. Wellen, Böen)
+  loopTone(name, freq) { const L = this.loops[name]; if (L && this.ctx) L.f.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.4); }
+  stopLoops() { for (const k in this.loops) this.loop(k, 0); }
   // ---- generative Musik ----
   _musicStart() {
     this.mNext = this.ctx.currentTime + 4;
