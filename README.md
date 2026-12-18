@@ -5,13 +5,15 @@ eigenen Kreaturen, eigener Grafik und eigenen Klängen. Alles läuft im Browser,
 
 ## Spielen
 
+- **Im Browser:** https://blahakonstantin-lab.github.io/voxaria/
 - **Lokal:** Im Ordner einen kleinen Webserver starten und die Seite öffnen, zum Beispiel
   ```bash
   python3 -m http.server 8000
   ```
   und dann `http://localhost:8000` im Browser öffnen.
-- **GitHub Pages:** Unter *Settings → Pages* den Zweig `main` (Ordner `/`) auswählen – dann ist das Spiel
-  unter `https://<name>.github.io/<repo>/` spielbar.
+- **Eigene Kopie auf GitHub Pages:** Unter *Settings → Pages* bei *Branch* den Zweig `main` mit dem
+  Ordner `/ (root)` auswählen und speichern – nach ein bis zwei Minuten ist das Spiel unter
+  `https://<name>.github.io/<repo>/` spielbar.
 
 Welten werden im Browser gespeichert.
 
