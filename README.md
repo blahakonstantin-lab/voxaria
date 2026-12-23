@@ -5,8 +5,7 @@ eigenen Kreaturen, eigener Grafik und eigenen Klängen. Alles läuft im Browser,
 
 ## ▶ Jetzt spielen: https://blahakonstantin-lab.github.io/voxaria/
 
-Kommt dort **404**? Dann ist die Webseite noch nicht eingeschaltet, siehe [ganz unten](#webseite-einschalten-einmalig-für-den-besitzer).
-Bis dahin kannst du das Spiel [herunterladen](#auf-dem-laptop-installieren-lokal).
+Link öffnen und losspielen, auf dem Laptop oder auf dem Handy. Nichts installieren, kein Konto nötig.
 
 **Anleitung:** [Laptop im Browser](#auf-dem-laptop-im-browser) ·
 [Handy und Tablet](#auf-dem-handy-oder-tablet) ·
@@ -95,7 +94,7 @@ Gut zu wissen:
 
 | Problem | Lösung |
 | --- | --- |
-| **404 / „Site not found“** | Die Webseite ist noch nicht [eingeschaltet](#webseite-einschalten-einmalig-für-den-besitzer), oder sie wird gerade gebaut: zwei Minuten warten, neu laden. |
+| **404** | Der Link stimmt nicht ganz. Er muss genau so heißen: https://blahakonstantin-lab.github.io/voxaria/ |
 | **Man sieht nur Programmtext** | Du hast eine Datei auf GitHub angeklickt. Nimm den Spiel-Link ganz oben. |
 | **„Es fehlen Spieldateien“** | Das ZIP ist noch nicht entpackt, siehe [Schritt 2](#auf-dem-laptop-installieren-lokal). |
 | **„Kein WebGL2“** | Browser aktualisieren und die Grafikbeschleunigung einschalten (Chrome und Edge: Einstellungen → System). |
@@ -130,14 +129,12 @@ Blitzstab, Weltenformer und Kraterstab.
 Hinweis: Der Code wird nur im Browser geprüft (gespeichert ist nur ein Prüfwert, nicht der Code selbst).
 Das ist ein Spaß-Schloss, kein echter Schutz.
 
-## Webseite einschalten (einmalig, für den Besitzer)
+## Webseite und eigene Kopie
 
-Das kann nur, wem das Repo gehört:
+Die Webseite kommt direkt aus diesem Repo (GitHub Pages, Branch **main**, Ordner **/ (root)**). Nach jeder Änderung
+baut GitHub sie von selbst neu. Es kann bis zu zehn Minuten dauern, bis alle die neue Version sehen.
 
-1. [Settings → Pages](https://github.com/blahakonstantin-lab/voxaria/settings/pages) öffnen (bei GitHub angemeldet, im Browser).
-2. Unter *Build and deployment* bei **Source** *Deploy from a branch* lassen.
-3. Bei **Branch** von *None* auf **main** stellen, daneben **/ (root)**, dann **Save**.
-4. Ein bis zwei Minuten warten. Dann steht oben *Your site is live at …*, und der Spiel-Link funktioniert.
+Für eine eigene Kopie: Repo forken, im Fork **Settings → Pages** öffnen, bei **Branch** *main* wählen und **Save** drücken.
 
 ## Technik
 
