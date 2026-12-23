@@ -555,6 +555,7 @@ class Game {
           : (this.touch
             ? ['Kreativmodus: „Flug“ antippen zum Fliegen.', 'Tippe „Taschen“ für die Kreativ-Palette mit allen Blöcken.', 'Probier Sprungpolster, Turboplatten und Sprengkristalle aus!']
             : ['Kreativmodus: Zweimal Leertaste (oder F) zum Fliegen.', 'Drücke E für die Kreativ-Palette mit allen Blöcken.', 'Probier Sprungpolster, Turboplatten und Sprengkristalle aus!']);
+        if (this.touch && innerHeight > innerWidth) tips.unshift('Dreh dein Handy quer – dann siehst du mehr von der Welt.');
         tips.forEach((t, i) => this.later(1 + i * 6, () => this.ui.msg(t)));
       }
       if (!this.touch) this.ui.msg(this.dragMode ? 'Rechte Maustaste halten und ziehen zum Umschauen.' : 'Klicke ins Bild, um loszulegen.');
@@ -1375,7 +1376,7 @@ class Game {
     this.closeAllMenus();
     this.startWorld(meta, save);
     this.updateModeTag();
-    this.ui.msg('Verbunden! Drücke T, um mit deinen Freunden zu schreiben.');
+    this.ui.msg(`Verbunden! ${this.touch ? 'Tippe „Chat“' : 'Drücke T'}, um mit deinen Freunden zu schreiben.`);
   }
   closeAllMenus() {
     for (const id of ['pause', 'death']) $(id).classList.add('hide');

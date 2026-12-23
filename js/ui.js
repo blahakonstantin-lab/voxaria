@@ -207,7 +207,8 @@ class UI {
     const it = S.ITEMS[st.id];
     let s = it.name;
     if (it.dur) s += ` <small style="color:#b9c4b4">(${Math.max(0, it.dur - (st.d || 0))}/${it.dur})</small>`;
-    const ds = DESC[it.key];
+    let ds = DESC[it.key];
+    if (ds && this.g.touch) ds = ds.replace(/mit Rechtsklick/g, 'durch Antippen').replace(/Rechtsklick/g, 'Tippen').replace(/Leertaste/g, '„Sprung“');
     if (ds) s += `<br><small style="color:#b9c4b4">${ds}</small>`;
     t.innerHTML = s; t.classList.remove('hide');
   }
@@ -484,6 +485,7 @@ class UI {
     } catch (e) {
       st.textContent = (e && e.message) || 'Das hat nicht geklappt.'; st.classList.add('err');
     } finally { this._busy = false; $('onStart').disabled = false; this._netKey = null; this.renderOnline(); this.onPause(); }
+    if (g.net && g.net.active && netIsLocal() && await netCheckSite()) this.renderOnline();
   }
   renderOnline() {
     const g = this.g, n = g.net, live = !!(n && n.active);

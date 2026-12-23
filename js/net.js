@@ -41,6 +41,19 @@ function netLoadScript(src) {
   });
 }
 
+// Adresse des Spiels im Netz. Wer lokal spielt (Doppelklick oder eigener Webserver), kann Freunden keinen
+// Link auf den eigenen Rechner schicken – dann zeigt der Einladungslink auf die Webseite (nur wenn sie läuft).
+const NET_SITE = 'https://blahakonstantin-lab.github.io/voxaria/';
+let NET_SITE_OK = false;
+function netIsLocal() {
+  const h = location.hostname;
+  return location.protocol === 'file:' || h === 'localhost' || h === '[::1]' || h.endsWith('.local') || /^(127|10)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(h);
+}
+async function netCheckSite() {
+  if (!NET_SITE_OK) try { NET_SITE_OK = (await fetch(NET_SITE, { method: 'HEAD', cache: 'no-store' })).ok; } catch (e) { NET_SITE_OK = false; }
+  return NET_SITE_OK;
+}
+
 // Claude-Raum (nur wenn das Spiel als Artefakt läuft); wird beim Start angefragt
 let NET_ROOM = null, NET_ROOM_STATE = 'none';
 (() => {
@@ -250,7 +263,8 @@ class Net {
   myName() { return netCleanText(this.g.settings.pname, 16) || 'Spieler'; }
   shareLink() {
     if (this.be && this.be.kind !== 'peer') return null;
-    try { if (!/^https?:$/.test(location.protocol)) return null; return location.origin + location.pathname + '?join=' + this.code; } catch (e) { return null; }
+    if (netIsLocal()) return NET_SITE_OK ? NET_SITE + '?join=' + this.code : null;
+    return /^https?:$/.test(location.protocol) ? location.origin + location.pathname + '?join=' + this.code : null;
   }
 
   // ----- Verbinden -----

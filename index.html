@@ -5,6 +5,16 @@
 <title>Voxaria</title>
 <meta name="claude:search" content="Voxaria ist ein Voxel-Sandkastenspiel im Browser: eine endlose Klötzchenwelt mit Biomen, schwebenden Himmelsinseln, Höhlen und Leuchtkristallen. Man baut und baut ab, stellt Werkzeuge her, fliegt mit Raketenrucksack, Gleitschirm und Enterhaken und trifft Flauschlinge, Schattlinge und Himmelsrochen. Kreativ- und Überlebensmodus, Tag und Nacht, Wetter und Sprengkristalle. Ein Blockbauspiel im Stil von Minecraft.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Voxaria">
+<meta name="theme-color" content="#7fb8e8">
+<script>
+// „Zum Startbildschirm“ / „App installieren“ gibt es nur auf der Webseite, nicht bei file:// oder auf claude.ai
+if (/^https?:$/.test(location.protocol) && !window.claude) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.appendChild(l); }
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
@@ -102,9 +112,12 @@ input[type=range]{width:100%;accent-color:var(--grass);height:28px}
 #joy{position:absolute;left:24px;bottom:90px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);pointer-events:auto}
 #joy i{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
 #tJump{right:24px;bottom:110px}#tSneak{right:96px;bottom:60px}#tMine{right:24px;bottom:190px}#tPlace{right:96px;bottom:150px}#tInv{right:24px;top:60px}#tMenu{left:24px;top:60px}#tFly{right:96px;top:60px}
-@media (max-width:640px){.slot{width:38px;height:38px}.grid{grid-template-columns:repeat(9,38px)}#stats{bottom:58px;width:358px}#hearts i,#bubbles i{width:16px;height:16px}#palGrid{grid-template-columns:repeat(auto-fill,38px)}}
+@media (max-width:640px){.slot{width:38px;height:38px}.grid{grid-template-columns:repeat(9,minmax(0,38px))}#stats{bottom:58px;width:358px}#hearts i,#bubbles i{width:16px;height:16px}#palGrid{grid-template-columns:repeat(auto-fill,38px)}
+  .grid .slot{width:100%;height:auto;aspect-ratio:1}.invcol{flex:1 1 100%;max-width:374px}
+  #hotbar .slot{width:min(38px,calc((100vw - 42px)/9));height:min(38px,calc((100vw - 42px)/9))}}
 body.touch #modeTag{right:auto;left:50%;transform:translateX(-50%)}
-body.touch #msgs{bottom:auto;top:70px;left:50%;transform:translateX(-50%);max-width:min(460px,60vw);font-size:14px;text-align:center}
+body.touch #toast{top:44px}
+body.touch #msgs{bottom:auto;top:110px;left:50%;transform:translateX(-50%);max-width:min(460px,60vw);font-size:14px;text-align:center}
 @media (max-height:540px){
   #title{font-size:clamp(34px,13vh,72px);text-shadow:0 3px 0 #2d6e20,0 6px 0 #1d4a15,0 9px 14px rgba(0,0,0,.6)}
   #subtitle{margin-bottom:8px;font-size:13px}
@@ -132,7 +145,8 @@ body.touch #msgs{bottom:auto;top:70px;left:50%;transform:translateX(-50%);max-wi
   #joy{left:16px;bottom:56px;width:110px;height:110px}#joy i{left:30px;top:30px;width:46px;height:46px}
   #tInv{top:8px;right:16px}#tFly{top:8px;right:76px}#tMenu{top:8px;left:16px}
   #tMine{right:16px;bottom:128px}#tPlace{right:76px;bottom:96px}#tJump{right:16px;bottom:62px}#tSneak{right:76px;bottom:24px}
-  body.touch #msgs{top:64px}
+  body.touch #toast{top:34px}
+  body.touch #msgs{top:84px}
   #death h2{font-size:40px}
 }
 /* Mehrspieler, Entwickler */
@@ -163,9 +177,18 @@ select{width:100%;font:600 16px Nunito,sans-serif;padding:9px 10px;border-radius
 .ctab kbd{display:inline-block;font:800 12px Nunito,sans-serif;padding:1px 6px;border-radius:4px;background:#0f1a14;border:1px solid rgba(255,255,255,.25);border-bottom-width:3px;color:var(--sun);margin:1px 2px 1px 0;white-space:nowrap}
 .ctab .pad{color:#9fc0ff}.ctab .pad kbd{color:#9fc0ff}.ctab .tch kbd{color:#b7f0a6}
 .ctwrap{overflow:auto;max-height:52vh;margin-bottom:8px}
-@media (max-width:640px){.ctab th:nth-child(4),.ctab td:nth-child(4){display:none}.devgrid{grid-template-columns:1fr}.codebox b{font-size:34px}}
+@media (max-width:640px){body:not(.touch) .ctab tr>:nth-child(4),body.touch .ctab tr>:nth-child(2),body.touch .ctab tr>:nth-child(3){display:none}.devgrid{grid-template-columns:1fr}.codebox b{font-size:34px}}
 #tView{right:168px;top:60px}#tChat{left:96px;top:60px}
 @media (max-height:540px){#tView{top:8px;right:136px}#tChat{top:8px;left:76px}.ctwrap{max-height:46vh}}
+@media (max-width:480px){#inv{padding:6px}#inv .panel{padding:12px}#invGrid .n,#hotGrid .n,#chestGrid .n{font-size:12px;right:1px}}
+@media (max-width:480px) and (min-height:541px){
+  #touch .tb{width:56px;height:56px;font-size:12px}
+  #tMenu{left:10px}#tChat{left:72px}#tInv{right:10px}#tFly{right:72px}#tView{right:134px}
+  #tMenu,#tChat,#tInv,#tFly,#tView{top:44px}
+  #tMine,#tJump{right:14px}#tPlace,#tSneak{right:80px}#joy{left:14px}
+  body.touch #toast{top:106px}
+  body.touch #msgs{top:164px;max-width:88vw;width:max-content}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -289,7 +312,7 @@ select{width:100%;font:600 16px Nunito,sans-serif;padding:9px 10px;border-radius
   <div class="status" id="mpStatus"></div>
   <h3>Eigene Welt öffnen</h3>
   <div class="row"><button class="btn gray" id="mpPick">Welt auswählen</button><button class="btn gray" id="mpNew">Neue Welt</button></div>
-  <p class="dim" style="font-size:13px;margin:6px 0 0">Oder im Spiel: Pause → „Online spielen“. Die Verbindung läuft direkt zwischen euren Browsern; zum Finden hilft ein kostenloser Vermittlungsdienst (PeerJS). Läuft das Spiel auf claude.ai, wird der Raum dieser Seite benutzt.</p>
+  <p class="dim" style="font-size:13px;margin:6px 0 0">Oder im Spiel: Pause → „Online spielen“. Die Verbindung läuft direkt zwischen euren Browsern; zum Finden hilft ein kostenloser Vermittlungsdienst (PeerJS). Webseite und heruntergeladenes Spiel passen zusammen. Auf claude.ai spielt ihr über den Raum dieser Seite – dann müssen alle dort spielen.</p>
   <button class="btn gray" id="mpBack" style="margin-top:12px">Zurück</button>
 </div></div>
 
@@ -366,6 +389,18 @@ select{width:100%;font:600 16px Nunito,sans-serif;padding:9px 10px;border-radius
 <div id="cursorItem" class="hide"><span class="n"></span></div>
 <div id="tip" class="hide"></div>
 
+<script>
+// Fehlt eine Spieldatei (z. B. weil das ZIP nicht entpackt wurde), sagen, was zu tun ist
+addEventListener('error', e => {
+  if (window.__game || !e.target || e.target.tagName !== 'SCRIPT') return;
+  const t = document.getElementById('loadTxt'), b = document.getElementById('loadBar');
+  t.style.cssText += ';max-width:min(460px,88vw);text-align:center';
+  t.textContent = location.protocol === 'file:'
+    ? 'Es fehlen Spieldateien. Entpacke zuerst das ganze ZIP (Windows: Rechtsklick → „Alle extrahieren …“) und öffne dann die index.html im entpackten Ordner.'
+    : 'Eine Spieldatei konnte nicht geladen werden. Prüfe dein Internet und lade die Seite neu.';
+  if (b) b.parentElement.style.display = 'none';
+}, true);
+</script>
 <script src="js/shared.js"></script>
 <script src="js/gen.js"></script>
 <script src="js/mesh.js"></script>
